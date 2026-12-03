@@ -28,6 +28,7 @@ import {
 
 import { initEsReply } from "./es-reply.js";
 import { startEsLoginGreeting } from "./greeting.js";
+import { initApp } from "./app.js";
 
 // =========================
 // ELEMENTS
@@ -206,4 +207,5 @@ startEsLoginGreeting({
   showEsReply
 });
 
+initApp();
 console.log("イノチチャット起動完了");
