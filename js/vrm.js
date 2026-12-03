@@ -11,6 +11,10 @@ export function initVRM({
   pngButton,
   vrmStatus,
   vrmDeleteButton,
+  poseEditButton,
+  poseEditor,
+  poseCloseButton,
+  poseStatus,
   closeSettings
 }) {
   let renderer = null;
