@@ -1,10 +1,13 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
   <title>イノチチャット</title>
-  <!-- Three.js / three-vrm -->
+
+  <!-- Three.js / VRM -->
   <script type="importmap">
   {
     "imports": {
@@ -14,495 +17,27 @@
     }
   }
   </script>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    html,
-    body {
-      margin: 0;
-      width: 100%;
-      min-height: 100%;
-    }
-    body {
-      font-family:
-        -apple-system,
-        BlinkMacSystemFont,
-        "Hiragino Kaku Gothic ProN",
-        "Yu Gothic",
-        sans-serif;
-      background:
-        url("カラフル フェミニン オーロラ 背景 インスタグラムのストーリー .png")
-        center center / cover no-repeat fixed;
-      color: #333;
-    }
-    .app {
-      width: 100%;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      background: transparent;
-    }
-    /* =========================
-       HEADER
-    ========================= */
-    .header {
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding:
-        calc(14px + env(safe-area-inset-top))
-        18px
-        14px;
-      color: white;
-      background:
-        linear-gradient(
-          135deg,
-          rgba(104,120,255,0.9),
-          rgba(154,124,255,0.9)
-        );
-    }
-    .header-text {
-      min-width: 0;
-    }
-    .title {
-      font-size: 21px;
-      font-weight: bold;
-    }
-    .subtitle {
-      margin-top: 3px;
-      font-size: 12px;
-      opacity: 0.85;
-    }
-    .settings-button {
-      flex-shrink: 0;
-      width: 42px;
-      height: 42px;
-      border: 0;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.2);
-      color: white;
-      font-size: 22px;
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .settings-button:active {
-      transform: scale(0.94);
-    }
-    /* =========================
-       MAIN
-    ========================= */
-    .main {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    background: transparent;
-    }
-    /* =========================
-       CHARACTER
-    ========================= */
-    .character {
-      width: 80%;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      height: calc(100vh - 120px);
-      min-height: 0;
-      background:
-        radial-gradient(
-          circle,
-          rgba(255,255,255,0.25),
-          rgba(233,234,255,0.08)
-        );
-      overflow: hidden;
-    }
-    .character-body {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      background: transparent;
-      animation:
-        floating 3s ease-in-out infinite;
-    }
-    /* PNG */
-    .character-image {
-      display: block;
-      width: min(20vw,220px);
-      height: auto;
-      max-height: 60vh;
-      object-fit: contain;
-    }
-    /* VRM */
-    #vrmCanvas {
-      display: none;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-    }
-    .character.vrm-mode #characterImage {
-      display: none;
-    }
-    .character.vrm-mode #vrmCanvas {
-      display: block;
-    }
-    @keyframes floating {
-      0%,
-      100% {
-        transform: translateY(0);
-      }
-      50% {
-        transform: translateY(-8px);
-      }
-    }
-    /* =========================
-       CHAT
-    ========================= */
-    .chat {
-      width: 20%;
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-      background: transparent;
-    }
-    .messages {
-      flex: 1;
-      min-height: 0;
-      padding: 18px;
-      overflow-y: auto;
-      background: transparent;
-      -webkit-overflow-scrolling: touch;
-    }
-    .message {
-      margin-bottom: 16px;
-    }
-    .message-name {
-      margin-bottom: 5px;
-      font-size: 12px;
-      font-weight: bold;
-      color: #6878ff;
-    }
-    .bubble {
-      display: inline-block;
-      max-width: 85%;
-      padding: 11px 14px;
-      border-radius: 15px;
-      background:
-        rgba(238,240,255,0.82);
-      line-height: 1.6;
-      backdrop-filter: blur(4px);
-    }
-    .user {
-      text-align: right;
-    }
-    .user .message-name {
-      color: #777;
-    }
-    .user .bubble {
-      color: white;
-      background:
-        rgba(104,120,255,0.9);
-      text-align: left;
-    }
-    .thinking {
-      display: none;
-      flex-shrink: 0;
-      padding: 0 18px 8px;
-      color: #888;
-      font-size: 12px;
-    }
-    .input-area {
-      flex-shrink: 0;
-      display: flex;
-      gap: 8px;
-      padding:
-        10px
-        12px
-        calc(10px + env(safe-area-inset-bottom));
-      background:
-        rgba(255,255,255,0.15);
-      backdrop-filter: blur(8px);
-    }
-    #input {
-      flex: 1;
-      min-width: 0;
-      padding: 11px 13px;
-      border:
-        1px solid rgba(255,255,255,0.8);
-      border-radius: 12px;
-      outline: none;
-      background:
-        rgba(255,255,255,0.9);
-      font-size: 16px;
-    }
-    #input:focus {
-      border-color: #6878ff;
-    }
-    #send {
-      flex-shrink: 0;
-      padding: 0 17px;
-      border: 0;
-      border-radius: 12px;
-      background: #6878ff;
-      color: white;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    #send:disabled {
-      opacity: 0.6;
-      cursor: default;
-    }
-    #send:active {
-      transform: translateY(1px);
-    }
-    /* =========================
-       SETTINGS OVERLAY
-    ========================= */
-    .settings-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 1000;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      background:
-        rgba(0,0,0,0.4);
-      backdrop-filter: blur(5px);
-    }
-    .settings-overlay.open {
-      display: flex;
-    }
-    .settings-panel {
-      width: min(420px, 100%);
-      max-height: 85vh;
-      overflow-y: auto;
-      padding: 20px;
-      border-radius: 20px;
-      background:
-        rgba(255,255,255,0.96);
-      box-shadow:
-        0 15px 50px rgba(0,0,0,0.2);
-    }
-    .settings-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 18px;
-    }
-    .settings-title {
-      font-size: 20px;
-      font-weight: bold;
-    }
-    .settings-close {
-      width: 36px;
-      height: 36px;
-      border: 0;
-      border-radius: 50%;
-      background: #eee;
-      font-size: 20px;
-      cursor: pointer;
-    }
-    .settings-section {
-      margin-bottom: 20px;
-    }
-    .settings-section-title {
-      margin-bottom: 8px;
-      font-size: 13px;
-      font-weight: bold;
-      color: #6878ff;
-    }
-    .settings-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 0;
-      border-bottom:
-        1px solid #eee;
-    }
-    .settings-row:last-child {
-      border-bottom: 0;
-    }
-    .settings-label {
-      font-size: 14px;
-    }
-    .settings-description {
-      margin-top: 3px;
-      font-size: 11px;
-      color: #888;
-    }
-    .settings-button-wide {
-      width: 100%;
-      padding: 12px;
-      border: 0;
-      border-radius: 12px;
-      background: #6878ff;
-      color: white;
-      font-size: 14px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .settings-button-wide.secondary {
-      margin-top: 8px;
-      background: #eee;
-      color: #555;
-    }
-    .settings-button-wide.danger {
-      background: #ff7185;
-    }
-    #vrmFileInput {
-      display: none;
-    }
-    #vrmStatus {
-      margin-top: 8px;
-      min-height: 18px;
-      font-size: 12px;
-      color: #777;
-      line-height: 1.5;
-    }
-    /* =========================
-       TOGGLE
-    ========================= */
-    .toggle {
-      position: relative;
-      width: 48px;
-      height: 28px;
-      flex-shrink: 0;
-    }
-    .toggle input {
-      display: none;
-    }
-    .toggle-slider {
-      position: absolute;
-      inset: 0;
-      border-radius: 30px;
-      background: #ccc;
-      cursor: pointer;
-      transition: 0.2s;
-    }
-    .toggle-slider::before {
-      content: "";
-      position: absolute;
-      width: 22px;
-      height: 22px;
-      left: 3px;
-      top: 3px;
-      border-radius: 50%;
-      background: white;
-      box-shadow:
-        0 2px 5px rgba(0,0,0,0.2);
-      transition: 0.2s;
-    }
-    .toggle input:checked + .toggle-slider {
-      background: #6878ff;
-    }
-    .toggle input:checked + .toggle-slider::before {
-      transform: translateX(20px);
-    }
-    /* =========================
-       MOBILE
-    ========================= */
-    @media (max-width:700px) {
-      body {
-        background-attachment: scroll;
-      }
-      .app {
-        min-height: 100svh;
-      }
-      .header {
-        padding:
-          calc(12px + env(safe-area-inset-top))
-          16px
-          12px;
-      }
-      .title {
-        font-size: 19px;
-      }
-      .main {
-        flex-direction: column;
-        min-height: 0;
-      }
-      .character {
-        width: 100%;
-        flex:
-          0 0 38svh;
-        min-height: 230px;
-        max-height: 380px;
-      }
-      .character-body {
-        width: 100%;
-        height: 100%;
-      }
-      .character-image {
-        width: min(55vw,240px);
-        max-height: 34svh;
-        height: auto;
-      }
-      .chat {
-        width: 100%;
-        flex: 1;
-        min-height: 0;
-      }
-      .messages {
-        padding: 14px;
-      }
-      .bubble {
-        max-width: 88%;
-      }
-      .input-area {
-        padding:
-          8px
-          10px
-          calc(8px + env(safe-area-inset-bottom));
-      }
-      #input {
-        font-size: 16px;
-      }
-      #send {
-        padding: 0 15px;
-      }
-    }
-    @media (max-width:700px) and (orientation:landscape) {
-      .main {
-        flex-direction: row;
-      }
-      .character {
-        width: 40%;
-        height: auto;
-        min-height: 0;
-        max-height: none;
-        flex:
-          0 0 40%;
-      }
-      .chat {
-        width: 60%;
-      }
-      .character-image {
-        width: min(25vw,180px);
-        max-height: 70vh;
-      }
-    }
-  </style>
+
+  <!-- CSS -->
   <link rel="stylesheet" href="./css/main.css">
 </head>
+
 <body>
+
   <div class="app">
-    <!-- =========================
-         HEADER
-    ========================= -->
+
+    <!-- HEADER -->
     <header class="header">
       <div class="header-text">
         <div class="title">
           ● イノチチャット
         </div>
+
         <div class="subtitle">
           Inochi Chat Prototype
         </div>
       </div>
+
       <button
         id="settingsButton"
         class="settings-button"
@@ -512,16 +47,17 @@
         ⚙️
       </button>
     </header>
-    <!-- =========================
-         MAIN
-    ========================= -->
+
+    <!-- MAIN -->
     <main class="main">
+
       <!-- CHARACTER -->
-    <section
-     id="characterArea"
-     class="character"
-　　　>
-      <div class="character-body">
+      <section
+        id="characterArea"
+        class="character"
+      >
+        <div class="character-body">
+
           <!-- PNG -->
           <img
             id="characterImage"
@@ -529,77 +65,107 @@
             src="IMG_1964.png"
             alt="エス"
           >
+
           <!-- VRM -->
-          <canvas
-            id="vrmCanvas"
-          ></canvas>
+          <canvas id="vrmCanvas"></canvas>
+
         </div>
       </section>
 
-<div id="esReply" class="es-reply"></div>
+      <!-- ES REPLY -->
+      <div
+        id="esReply"
+        class="es-reply"
+      ></div>
 
-<!-- CHAT -->
-<section class="chat">
+      <!-- CHAT -->
+      <section class="chat">
 
+        <div
+          id="thinking"
+          class="thinking"
+        >
+          エスが考えています…
+        </div>
 
-  <!-- 考え中 -->
-  <div
-    id="thinking"
-    class="thinking"
-  >
-    エスが考えています…
-  </div>
+        <div class="input-area">
 
-  <!-- 入力 -->
-  <div class="input-area">
-    <input
-      id="input"
-      type="text"
-      placeholder="メッセージを入力…"
-      autocomplete="off"
-    >
-    <button
-      id="send"
-      type="button"
-    >
-      送信
-    </button>
-  </div>
+          <input
+            id="input"
+            type="text"
+            placeholder="メッセージを入力…"
+            autocomplete="off"
+          >
 
-</section>
-          
-  　　　<!-- 履歴パネル -->
-<aside id="historyPanel" class="history-panel">
-  <div class="history-header">
-    <span>過去の会話</span>
-    <button id="historyClose" type="button">×</button>
-  </div>
+          <button
+            id="send"
+            type="button"
+          >
+            送信
+          </button>
 
-  <div id="historyContent" class="history-content">
-  <div id="messages" class="messages"></div>
-</div>
-　　</aside>
+        </div>
 
-<button id="historyOpen" class="history-open" type="button">
-  会話
-</button>
+      </section>
+
+      <!-- HISTORY -->
+      <aside
+        id="historyPanel"
+        class="history-panel"
+      >
+
+        <div class="history-header">
+          <span>過去の会話</span>
+
+          <button
+            id="historyClose"
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+
+        <div
+          id="historyContent"
+          class="history-content"
+        >
+          <div
+            id="messages"
+            class="messages"
+          ></div>
+        </div>
+
+      </aside>
+
+      <button
+        id="historyOpen"
+        class="history-open"
+        type="button"
+      >
+        会話
+      </button>
+
     </main>
+
   </div>
-  <!-- =========================
-       SETTINGS
-  ========================= -->
+
+  <!-- SETTINGS -->
   <div
     id="settingsOverlay"
     class="settings-overlay"
   >
+
     <div
       id="settingsPanel"
       class="settings-panel"
     >
+
       <div class="settings-header">
+
         <div class="settings-title">
           ⚙️ 設定
         </div>
+
         <button
           id="settingsClose"
           class="settings-close"
@@ -607,36 +173,51 @@
         >
           ×
         </button>
+
       </div>
+
       <!-- VOICE -->
       <div class="settings-section">
+
         <div class="settings-section-title">
           音声
         </div>
+
         <div class="settings-row">
+
           <div>
             <div class="settings-label">
               エスの音声
             </div>
+
             <div class="settings-description">
               AIの返答を音声で再生します
             </div>
           </div>
+
           <label class="toggle">
+
             <input
               id="voiceToggle"
               type="checkbox"
               checked
             >
+
             <span class="toggle-slider"></span>
+
           </label>
+
         </div>
+
       </div>
+
       <!-- VRM -->
       <div class="settings-section">
+
         <div class="settings-section-title">
           キャラクター
         </div>
+
         <button
           id="vrmLoadButton"
           class="settings-button-wide"
@@ -644,11 +225,13 @@
         >
           🎭 VRMを読み込む
         </button>
+
         <input
           id="vrmFileInput"
           type="file"
-          accept="*/*"
+          accept=".vrm,model/vrm"
         >
+
         <button
           id="pngButton"
           class="settings-button-wide secondary"
@@ -656,6 +239,7 @@
         >
           🖼️ PNGに戻す
         </button>
+
         <button
           id="vrmDeleteButton"
           class="settings-button-wide danger"
@@ -663,71 +247,74 @@
         >
           🗑️ モデルを消す
         </button>
-        <div
-          id="vrmStatus"
-        ></div>
+
+        <div id="vrmStatus"></div>
+
       </div>
 
-      
-<!-- PROMPT EDITOR -->
-<div class="settings-section">
-  <div class="settings-section-title">
-    ✨ エスの性格・会話設定
-  </div>
-
-  <div class="settings-description">
-    エスの性格や口調、好きなものなどを自由に変更できます
-  </div>
-
-  <textarea
-    id="promptEditor"
-    placeholder="エスの性格や口調を入力..."
-    style="
-      width: 100%;
-      min-height: 260px;
-      box-sizing: border-box;
-      margin-top: 12px;
-      padding: 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: rgba(15, 19, 42, .8);
-      color: white;
-      font-size: 14px;
-      line-height: 1.6;
-      resize: vertical;
-    "
-  ></textarea>
-
-  <button
-    id="savePromptButton"
-    class="settings-button-wide"
-    type="button"
-    style="margin-top: 10px;"
-  >
-    💾 プロンプトを保存
-  </button>
-
-  <button
-  id="resetPromptButton"
-  class="settings-button-wide danger"
-  type="button"
-  style="margin-top: 8px;"
-  >
-    ↩️ 初期設定に戻す
-  </button>
-
-  <div
-    id="promptStatus"
-    class="settings-description"
-    style="margin-top: 8px;"
-  ></div>
-</div>
-
-      <!-- RESET -->
+      <!-- PROMPT EDITOR -->
       <div class="settings-section">
+
+        <div class="settings-section-title">
+          ✨ エスの性格・会話設定
+        </div>
+
+        <div class="settings-description">
+          エスの性格や口調、好きなものなどを自由に変更できます
+        </div>
+
+        <textarea
+          id="promptEditor"
+          placeholder="エスの性格や口調を入力..."
+          style="
+            width: 100%;
+            min-height: 260px;
+            box-sizing: border-box;
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: rgba(15, 19, 42, .8);
+            color: white;
+            font-size: 14px;
+            line-height: 1.6;
+            resize: vertical;
+          "
+        ></textarea>
+
+        <button
+          id="savePromptButton"
+          class="settings-button-wide"
+          type="button"
+          style="margin-top: 10px;"
+        >
+          💾 プロンプトを保存
+        </button>
+
+        <button
+          id="resetPromptButton"
+          class="settings-button-wide danger"
+          type="button"
+          style="margin-top: 8px;"
+        >
+          ↩️ 初期設定に戻す
+        </button>
+
+        <div
+          id="promptStatus"
+          class="settings-description"
+          style="margin-top: 8px;"
+        ></div>
+
+      </div>
+
+      <!-- RESET CHAT -->
+      <div class="settings-section">
+
         <div class="settings-section-title">
           会話
         </div>
+
         <button
           id="resetButton"
           class="settings-button-wide danger"
@@ -735,590 +322,18 @@
         >
           🗑️ 会話をリセット
         </button>
+
       </div>
+
     </div>
+
   </div>
-  <!-- =========================
-       APP SCRIPT
-  ========================= -->
-  <script type="module">
-    import * as THREE from "three";
-    import { initChat } from "./js/chat.js";
-    import { initVoice } from "./js/voice.js";
-    import { initSettings } from "./js/settings.js";
-    import {
-      getSystemPrompt,
-      saveSystemPrompt
-    } from "./js/prompt.js";
-    import {
-      GLTFLoader
-    } from "three/addons/loaders/GLTFLoader.js";
-    import {
-      VRMLoaderPlugin,
-      VRMUtils
-    } from "@pixiv/three-vrm";
-    /* =========================================================
-       ELEMENTS
-    ========================================================= */
-    const input =
-      document.getElementById("input");
-    const send =
-      document.getElementById("send");
-    const messages =
-      document.getElementById("messages");
-    const thinking =
-      document.getElementById("thinking");
-    const settingsButton =
-      document.getElementById("settingsButton");
-    const settingsOverlay =
-      document.getElementById("settingsOverlay");
-    const settingsPanel =
-      document.getElementById("settingsPanel");
-    const settingsClose =
-      document.getElementById("settingsClose");
-    const voiceToggle =
-      document.getElementById("voiceToggle");
 
-    const promptEditor =
-      document.getElementById("promptEditor");
-    const savePromptButton =
-      document.getElementById("savePromptButton");
-    const promptStatus =
-      document.getElementById("promptStatus");
-    
-    const playVoice = initVoice(voiceToggle);
-    
-    const resetButton =
-      document.getElementById("resetButton");
-    const characterArea =
-      document.getElementById("characterArea");
-    const characterImage =
-      document.getElementById("characterImage");
-    const vrmCanvas =
-      document.getElementById("vrmCanvas");
-    const vrmLoadButton =
-      document.getElementById("vrmLoadButton");
-    const vrmFileInput =
-      document.getElementById("vrmFileInput");
-    const pngButton =
-      document.getElementById("pngButton");
-    const vrmStatus =
-      document.getElementById("vrmStatus");
-    const vrmDeleteButton =
-      document.getElementById("vrmDeleteButton");
+  <!-- MAIN JAVASCRIPT -->
+  <script
+    type="module"
+    src="./js/main.js"
+  ></script>
 
-    const closeSettings = initSettings({
-      settingsButton,
-      settingsOverlay,
-      settingsPanel,
-      settingsClose
-    });
-    /* =========================================================
-       GEMINI
-    ========================================================= */
-    const GEMINI_WORKER_URL =
-      "https://inochi-gemini.0207yokotayu.workers.dev/";
-    
-    let SYSTEM_PROMPT = getSystemPrompt();
-    promptEditor.value = SYSTEM_PROMPT;
-    /* =========================================================
-       CHAT HISTORY
-    ========================================================= */
-    const chatHistory = [
-      {
-        role: "system",
-        content: SYSTEM_PROMPT
-      }
-    ];
-
-    savePromptButton.addEventListener("click", function() {
-  const newPrompt = promptEditor.value.trim();
-
-  if (!newPrompt) {
-    promptStatus.textContent = "プロンプトを入力してね。";
-    return;
-  }
-
-  SYSTEM_PROMPT = newPrompt;
-
-  saveSystemPrompt(SYSTEM_PROMPT);
-
-  chatHistory[0] = {
-    role: "system",
-    content: SYSTEM_PROMPT
-  };
-
-  promptStatus.textContent = "保存したよ！次の返事から反映されるぜ。";
-});
-    /* =========================================================
-       CHAT FUNCTIONS
-    ========================================================= */
-    initChat({
-       input,
-       send,
-       messages,
-       thinking,
-       getAIReply,
-       playVoice,
-       showEsReply
-　   });
-    async function getAIReply(text) {
-      chatHistory.push({
-        role: "user",
-        content: text
-      });
-      const response =
-        await fetch(
-          GEMINI_WORKER_URL,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type":
-                "application/json"
-            },
-            body: JSON.stringify({
-              message: text,
-              systemPrompt: SYSTEM_PROMPT
-            })
-          }
-        );
-      const data =
-        await response.json();
-      if (!response.ok) {
-        throw new Error(
-          "Gemini接続エラー: "
-          + JSON.stringify(data)
-        );
-      }
-      const reply =
-        data?.reply;
-      if (!reply) {
-        throw new Error(
-          "Geminiから返答がありませんでした"
-        );
-      }
-      chatHistory.push({
-        role: "assistant",
-        content: reply
-　　　　});
-　　　　return data;
-    }
-
-    /* =========================================================
-       RESET CHAT
-    ========================================================= */
-    resetButton.addEventListener(
-      "click",
-      function() {
-        chatHistory.length = 0;
-        chatHistory.push({
-          role: "system",
-          content: SYSTEM_PROMPT
-        });
-        messages.innerHTML = "";
-        closeSettings();
-        input.focus();
-      }
-    );
-    /* =========================================================
-       THREE.JS / VRM
-    ========================================================= */
-    let renderer = null;
-    let scene = null;
-    let camera = null;
-    let vrm = null;
-    let vrmObjectUrl = null;
-    let vrmLoader = null;
-    let clock = null;
-    function initVRMScene() {
-      if (renderer) {
-        return;
-      }
-      /* Scene */
-      scene =
-        new THREE.Scene();
-      /* Camera */
-      camera =
-        new THREE.PerspectiveCamera(
-          30,
-          1,
-          0.1,
-          100
-        );
-      camera.position.set(
-        0,
-        1.35,
-        4.2
-      );
-      /* Renderer */
-      renderer =
-        new THREE.WebGLRenderer({
-          canvas: vrmCanvas,
-          alpha: true,
-          antialias: true,
-          powerPreference: "high-performance"
-        });
-      renderer.setPixelRatio(
-        Math.min(
-          window.devicePixelRatio || 1,
-          2
-        )
-      );
-      renderer.setClearColor(
-        0x000000,
-        0
-      );
-      /* Light */
-      const ambient =
-        new THREE.HemisphereLight(
-          0xffffff,
-          0x888888,
-          2.0
-        );
-      scene.add(
-        ambient
-      );
-      const directional =
-        new THREE.DirectionalLight(
-          0xffffff,
-          2.0
-        );
-      directional.position.set(
-        1,
-        2,
-        3
-      );
-      scene.add(
-        directional
-      );
-      /* Loader */
-      vrmLoader =
-        new GLTFLoader();
-      vrmLoader.register(
-        (parser) => {
-          return new VRMLoaderPlugin(
-            parser
-          );
-        }
-      );
-      clock =
-        new THREE.Clock();
-      resizeVRM();
-      animateVRM();
-    }
-    function resizeVRM() {
-      if (
-        !renderer ||
-        !camera
-      ) {
-        return;
-      }
-      const width =
-        vrmCanvas.clientWidth;
-      const height =
-        vrmCanvas.clientHeight;
-      if (
-        width <= 0 ||
-        height <= 0
-      ) {
-        return;
-      }
-      renderer.setSize(
-        width,
-        height,
-        false
-      );
-      camera.aspect =
-        width / height;
-      camera.updateProjectionMatrix();
-    }
-    function animateVRM() {
-      requestAnimationFrame(
-        animateVRM
-      );
-      if (
-        !renderer ||
-        !scene ||
-        !camera
-      ) {
-        return;
-      }
-      const deltaTime =
-        clock
-          ? clock.getDelta()
-          : 0;
-      if (vrm) {
-        vrm.update(
-          deltaTime
-        );
-      }
-      renderer.render(
-        scene,
-        camera
-      );
-    }
-    window.addEventListener(
-      "resize",
-      resizeVRM
-    );
-    /* =========================================================
-       VRM AUTO FIT
-    ========================================================= */
-    function fitVRM(vrmInstance) {
-  const box = new THREE.Box3().setFromObject(
-    vrmInstance.scene
-  );
-
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-
-  const height = Math.max(size.y, 0.1);
-
-  // キャラクターを中央・地面に配置
-  vrmInstance.scene.position.x = -center.x;
-  vrmInstance.scene.position.y = -box.min.y;
-
-  // キャラクターの大きさ
-  const targetHeight = 2.7;
-  const scale = targetHeight / height;
-
-  vrmInstance.scene.scale.setScalar(scale);
-
-  // カメラを遠ざけて全身を表示
-  camera.position.set(
-    0,
-    1.45,
-    6.5
-  );
-
-  camera.lookAt(
-    0,
-    1.35,
-    0
-  );
-
-  camera.updateProjectionMatrix();
-}
-    /* =========================================================
-       LOAD VRM
-    ========================================================= */
-    async function loadVRMFile(file) {
-      if (!file) {
-        return;
-      }
-      if (
-        !file.name
-          .toLowerCase()
-          .endsWith(".vrm")
-      ) {
-        vrmStatus.textContent =
-          "VRMファイルを選択してください。";
-        return;
-      }
-      vrmStatus.textContent =
-        "VRMを読み込んでいます…";
-      try {
-        initVRMScene();
-        const arrayBuffer =
-          await file.arrayBuffer();
-        const gltf =
-          await new Promise(
-            (resolve, reject) => {
-              vrmLoader.parse(
-                arrayBuffer,
-                "",
-                resolve,
-                reject
-              );
-            }
-          );
-        const newVrm =
-          gltf.userData.vrm;
-        if (!newVrm) {
-          throw new Error(
-            "VRMとして認識できませんでした。"
-          );
-        }
-        /*
-         * 古いVRMを削除
-         */
-        if (vrm) {
-          scene.remove(
-            vrm.scene
-          );
-          VRMUtils.deepDispose(
-            vrm.scene
-          );
-        }
-        vrm =
-          newVrm;
-        /*
-         * 軽量化
-         */
-        try {
-          VRMUtils.removeUnnecessaryVertices(
-            vrm.scene
-          );
-          VRMUtils.removeUnnecessaryJoints(
-            vrm.scene
-          );
-        } catch (error) {
-          console.warn(
-            "VRM軽量化処理をスキップ:",
-            error
-          );
-        }
-        /*
-         * フラスタムカリング対策
-         */
-        vrm.scene.traverse(
-          object => {
-            object.frustumCulled =
-              false;
-          }
-        );
-        fitVRM(
-          vrm
-        );
-        scene.add(
-          vrm.scene
-        );
-        /*
-         * PNG → VRM
-         */
-        characterArea.classList.add(
-          "vrm-mode"
-        );
-        vrmStatus.textContent =
-          "VRMを読み込みました。";
-        closeSettings();
-        console.log(
-          "VRM loaded:",
-          vrm
-        );
-      } catch (error) {
-        console.error(
-          "VRM読み込みエラー:",
-          error
-        );
-        vrmStatus.textContent =
-          "VRMの読み込みに失敗しました。";
-        /*
-         * エラーでもPNGは残す
-         */
-        characterArea.classList.remove(
-          "vrm-mode"
-        );
-      }
-    }
-    /* =========================================================
-       VRM FILE BUTTON
-    ========================================================= */
-    vrmLoadButton.addEventListener(
-      "click",
-      function() {
-        vrmFileInput.value =
-          "";
-        vrmFileInput.click();
-      }
-    );
-    vrmFileInput.addEventListener(
-      "change",
-      function() {
-        const file =
-          vrmFileInput.files?.[0];
-        if (file) {
-          loadVRMFile(
-            file
-          );
-        }
-      }
-    );
-    /* =========================================================
-       PNG MODE
-    ========================================================= */
-    pngButton.addEventListener(
-      "click",
-      function() {
-        characterArea.classList.remove(
-          "vrm-mode"
-        );
-        vrmStatus.textContent =
-          "PNG表示に戻しました。";
-      }
-    );
-    /* =========================================================
-       DELETE VRM
-    ========================================================= */
-    vrmDeleteButton.addEventListener(
-      "click",
-      function() {
-        if (!vrm) {
-          vrmStatus.textContent =
-            "読み込まれているモデルはありません。";
-          return;
-        }
-        /* シーンから削除 */
-        scene.remove(
-          vrm.scene
-        );
-        /* メモリから解放 */
-        try {
-          VRMUtils.deepDispose(
-            vrm.scene
-          );
-        } catch (error) {
-          console.warn(
-            "VRM解放処理:",
-            error
-          );
-        }
-        /* VRMを完全に解除 */
-        vrm = null;
-        /* PNG表示へ */
-        characterArea.classList.remove(
-          "vrm-mode"
-        );
-        vrmStatus.textContent =
-          "モデルを消しました。";
-        console.log(
-          "VRM: MODEL DELETED"
-        );
-      }
-    );
-    /* =========================================================
-   START
-========================================================= */
-async function startEsLoginGreeting() {
-  try {
-    thinking.style.display =
-      "block";
-    const data =
-      await getAIReply(
-        "ログインしてきたお前に、エスから自然に最初の一言をかけて。短く話しかけて。"
-      );
-    thinking.style.display =
-      "none";
-    showEsReply(
-      data.reply
-    );
-    
-  } catch (error) {
-    console.error(
-      "ログイン挨拶エラー:",
-      error
-    );
-    thinking.style.display =
-      "none";
-  }
-}
-console.log(
-  "イノチチャット起動完了"
-);
-startEsLoginGreeting();
-  </script>
- <script src="./es-reply.js"></script>
-  <script src="./js/app.js"></script>
- 
 </body>
 </html>
