@@ -1,3 +1,4 @@
+
 export function initVRM({
   THREE,
   GLTFLoader,
@@ -19,18 +20,18 @@ export function initVRM({
   let vrmLoader = null;
   let clock = null;
 
+  // 呼吸アニメーション用
+  let animationTime = 0;
+  let breathBone = null;
+  let breathBaseRotation = 0;
+  let baseModelY = 0;
+
   function initVRMScene() {
     if (renderer) return;
 
     scene = new THREE.Scene();
 
-    camera = new THREE.PerspectiveCamera(
-      30,
-      1,
-      0.1,
-      100
-    );
-
+    camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
     camera.position.set(0, 1.35, 4.2);
 
     renderer = new THREE.WebGLRenderer({
@@ -51,19 +52,16 @@ export function initVRM({
       0x888888,
       2.0
     );
-
     scene.add(hemiLight);
 
     const directionalLight = new THREE.DirectionalLight(
       0xffffff,
       2.0
     );
-
     directionalLight.position.set(1, 2, 3);
     scene.add(directionalLight);
 
     vrmLoader = new GLTFLoader();
-
     vrmLoader.register(parser =>
       new VRMLoaderPlugin(parser)
     );
@@ -93,12 +91,24 @@ export function initVRM({
 
     if (!renderer || !scene || !camera) return;
 
-    const deltaTime = clock
-      ? clock.getDelta()
-      : 0;
+    const deltaTime = clock ? clock.getDelta() : 0;
 
     if (vrm) {
       vrm.update(deltaTime);
+
+      animationTime += deltaTime;
+
+      // 胸の骨をゆっくり動かして呼吸を表現
+      if (breathBone) {
+        breathBone.rotation.x =
+          breathBaseRotation +
+          Math.sin(animationTime * 2) * 0.012;
+      } else {
+        // 胸の骨が見つからない場合の代替動作
+        vrm.scene.position.y =
+          baseModelY +
+          Math.sin(animationTime * 2) * 0.008;
+      }
     }
 
     renderer.render(scene, camera);
@@ -128,6 +138,20 @@ export function initVRM({
     camera.position.set(0, 1.45, 6.5);
     camera.lookAt(0, 1.35, 0);
     camera.updateProjectionMatrix();
+  }
+
+  function setupBreathing(vrmInstance) {
+    breathBone =
+      vrmInstance.humanoid?.getNormalizedBoneNode("chest") ||
+      vrmInstance.humanoid?.getNormalizedBoneNode("upperChest") ||
+      null;
+
+    breathBaseRotation = breathBone
+      ? breathBone.rotation.x
+      : 0;
+
+    baseModelY = vrmInstance.scene.position.y;
+    animationTime = 0;
   }
 
   async function loadVRMFile(file) {
@@ -183,9 +207,11 @@ export function initVRM({
       fitVRM(vrm);
       scene.add(vrm.scene);
 
+      setupBreathing(vrm);
+
       characterArea.classList.add("vrm-mode");
       resizeVRM();
-      
+
       vrmStatus.textContent =
         "VRMを読み込みました。";
 
@@ -241,6 +267,7 @@ export function initVRM({
     }
 
     vrm = null;
+    breathBone = null;
 
     characterArea.classList.remove("vrm-mode");
 
