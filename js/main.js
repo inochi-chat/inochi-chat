@@ -198,6 +198,10 @@ initVRM({
   pngButton,
   vrmStatus,
   vrmDeleteButton,
+  poseEditButton,
+  poseEditor,
+  poseCloseButton,
+  poseStatus,
   closeSettings
 });
 
