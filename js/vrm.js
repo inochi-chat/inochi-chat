@@ -255,6 +255,20 @@ export function initVRM({
     }
   }
 
+    // ポーズ編集画面を開く
+  poseEditButton.addEventListener("click", () => {
+    poseEditor.classList.add("open");
+
+    poseStatus.textContent = vrm
+      ? "ポーズ編集の準備ができました。"
+      : "先にVRMを読み込んでください。";
+  });
+
+  // ポーズ編集画面を閉じる
+  poseCloseButton.addEventListener("click", () => {
+    poseEditor.classList.remove("open");
+  });
+  
   window.addEventListener("resize", resizeVRM);
 
   vrmLoadButton.addEventListener("click", () => {
