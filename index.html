@@ -810,7 +810,8 @@
     const GEMINI_WORKER_URL =
       "https://inochi-gemini.0207yokotayu.workers.dev/";
     
-    const SYSTEM_PROMPT = getSystemPrompt();
+    let SYSTEM_PROMPT = getSystemPrompt();
+    promptEditor.value = SYSTEM_PROMPT;
     /* =========================================================
        CHAT HISTORY
     ========================================================= */
