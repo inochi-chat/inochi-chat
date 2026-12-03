@@ -16,7 +16,8 @@ export function createGeminiClient({
       },
       body: JSON.stringify({
         message: text,
-        systemPrompt: getSystemPrompt()
+        systemPrompt: getSystemPrompt(),
+        history: chatHistory
       })
     });
 
