@@ -821,6 +821,26 @@
         content: SYSTEM_PROMPT
       }
     ];
+
+    savePromptButton.addEventListener("click", function() {
+  const newPrompt = promptEditor.value.trim();
+
+  if (!newPrompt) {
+    promptStatus.textContent = "プロンプトを入力してね。";
+    return;
+  }
+
+  SYSTEM_PROMPT = newPrompt;
+
+  saveSystemPrompt(SYSTEM_PROMPT);
+
+  chatHistory[0] = {
+    role: "system",
+    content: SYSTEM_PROMPT
+  };
+
+  promptStatus.textContent = "保存したよ！次の返事から反映されるぜ。";
+});
     /* =========================================================
        CHAT FUNCTIONS
     ========================================================= */
