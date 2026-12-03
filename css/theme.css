@@ -1,0 +1,8 @@
+body {
+  color: #f5f5ff;
+  font-family: sans-serif;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(120, 90, 255, .25), transparent 40%),
+    radial-gradient(circle at 80% 80%, rgba(0, 220, 255, .15), transparent 40%),
+    linear-gradient(135deg, #090d20, #17132f);
+}
