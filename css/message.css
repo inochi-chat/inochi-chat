@@ -1,0 +1,21 @@
+.message {
+  display: flex;
+  flex-direction: column;
+}
+
+.message-name {
+  font-weight: bold;
+}
+
+.bubble {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.message.user {
+  align-items: flex-end;
+}
+
+.message.user .bubble {
+  text-align: left;
+}
