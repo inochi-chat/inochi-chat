@@ -1,15 +1,31 @@
 #historyOpen {
-  cursor: pointer;
+  position: absolute;
+  z-index: 28;
+  top: 82px;
+  right: 16px;
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  color: white;
+  background: rgba(17, 22, 48, .8);
+  backdrop-filter: blur(12px);
 }
 
 .history-panel {
   position: fixed;
-  z-index: 50;
   top: 0;
-  left: 0;
+  right: 0;
+  width: min(360px, 85vw);
   height: 100%;
-  transform: translateX(-100%);
-  transition: transform 0.3s ease;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  color: white;
+  background: rgba(12, 16, 35, .97);
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 20px rgba(0, 0, 0, .3);
+  transform: translateX(100%);
+  transition: transform .3s ease;
 }
 
 .history-panel.open {
@@ -17,15 +33,35 @@
 }
 
 .history-header {
+  height: 60px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  font-weight: bold;
+}
+
+.history-header button {
+  border: 0;
+  color: white;
+  background: transparent;
+  font-size: 28px;
 }
 
 .history-content {
+  flex: 1;
   overflow-y: auto;
+  padding: 16px;
 }
 
 .history-item {
-  cursor: pointer;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-item-text {
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: break-word;
 }
