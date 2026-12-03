@@ -5,7 +5,9 @@ export async function startEsLoginGreeting({
   showEsReply
 }) {
   try {
-    thinking.style.display = "block";
+    if (thinking) {
+      thinking.style.display = "block";
+    }
 
     const data = await getAIReply(
       "ログインしてきたお前に、エスから自然に最初の一言をかけて。短く話しかけて。"
