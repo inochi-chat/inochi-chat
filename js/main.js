@@ -60,6 +60,10 @@ const vrmFileInput = document.getElementById("vrmFileInput");
 const pngButton = document.getElementById("pngButton");
 const vrmStatus = document.getElementById("vrmStatus");
 const vrmDeleteButton = document.getElementById("vrmDeleteButton");
+const poseEditButton = document.getElementById("poseEditButton");
+const poseEditor = document.getElementById("poseEditor");
+const poseCloseButton = document.getElementById("poseCloseButton");
+const poseStatus = document.getElementById("poseStatus");
 
 // =========================
 // SETTINGS
