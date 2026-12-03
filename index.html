@@ -815,34 +815,15 @@ AIであることを理由にキャラクターの性格や口調を崩さない
     /* =========================================================
        CHAT FUNCTIONS
     ========================================================= */
-    function addMessage(text, user) {
-      const message =
-        document.createElement("div");
-      message.className =
-        user
-          ? "message user"
-          : "message";
-      const name =
-        document.createElement("div");
-      name.className =
-        "message-name";
-      name.textContent =
-        user
-          ? "あなた"
-          : "エス";
-      const bubble =
-        document.createElement("div");
-      bubble.className =
-        "bubble";
-      bubble.textContent =
-        text;
-      message.appendChild(name);
-      message.appendChild(bubble);
-      messages.appendChild(message);
-      messages.scrollTop =
-        messages.scrollHeight;
-      
-    }
+    initChat({
+       input,
+       send,
+       messages,
+       thinking,
+       getAIReply,
+       playVoice,
+       showEsReply
+　   });
     async function getAIReply(text) {
       chatHistory.push({
         role: "user",
