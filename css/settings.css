@@ -1,0 +1,63 @@
+.settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-overlay.open {
+  display: flex;
+}
+
+.settings-panel {
+  position: relative;
+  max-height: 90%;
+  overflow-y: auto;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-title {
+  font-weight: bold;
+}
+
+.settings-close {
+  cursor: pointer;
+}
+
+.settings-section {
+  margin-bottom: 20px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-label {
+  font-weight: bold;
+}
+
+.settings-description {
+  opacity: 0.7;
+}
+
+.settings-button-wide {
+  width: 100%;
+  cursor: pointer;
+}
+
+#vrmFileInput {
+  display: none;
+}
+
+.toggle {
+  cursor: pointer;
+}
