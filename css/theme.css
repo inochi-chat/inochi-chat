@@ -1,8 +1,21 @@
 body {
   color: #f5f5ff;
-  font-family: sans-serif;
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    "Hiragino Kaku Gothic ProN",
+    "Yu Gothic",
+    sans-serif;
   background:
-    radial-gradient(circle at 20% 20%, rgba(120, 90, 255, .25), transparent 40%),
-    radial-gradient(circle at 80% 80%, rgba(0, 220, 255, .15), transparent 40%),
-    linear-gradient(135deg, #090d20, #17132f);
+    radial-gradient(
+      ellipse at 50% 40%,
+      rgba(83, 79, 166, .4),
+      transparent 55%
+    ),
+    linear-gradient(
+      145deg,
+      #080b18,
+      #151a35,
+      #090d1d
+    );
 }
