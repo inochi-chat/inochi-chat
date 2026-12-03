@@ -13,7 +13,9 @@ export async function startEsLoginGreeting({
       "ログインしてきたお前に、エスから自然に最初の一言をかけて。短く話しかけて。"
     );
 
-    thinking.style.display = "none";
+    if (thinking) {
+      thinking.style.display = "none";
+    }
 
     showEsReply(data.reply);
 
