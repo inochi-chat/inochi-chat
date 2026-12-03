@@ -1203,57 +1203,40 @@ playVoice(
        VRM AUTO FIT
     ========================================================= */
     function fitVRM(vrmInstance) {
-      const box =
-        new THREE.Box3()
-          .setFromObject(
-            vrmInstance.scene
-          );
-      const size =
-        box.getSize(
-          new THREE.Vector3()
-        );
-      const center =
-        box.getCenter(
-          new THREE.Vector3()
-        );
-      const height =
-        Math.max(
-          size.y,
-          0.1
-        );
-      /*
-       * モデルの中心をだいたい
-       * キャラクター表示の中央へ
-       */
-      vrmInstance.scene.position.x =
-        -center.x;
-      vrmInstance.scene.position.y =
-        -box.min.y;
-      /*
-       * 身長が違うVRMでも
-       * 画面内に入りやすくする
-       */
-      const targetHeight =
-        2.7;
-      const scale =
-        targetHeight / height;
-      vrmInstance.scene.scale.setScalar(
-        scale
-      );
-      /*
-       * カメラ
-       */
-      camera.position.set(
-        0,
-        targetHeight * 0.52,
-        targetHeight * 1.55
-      );
-      camera.lookAt(
-        0,
-        targetHeight * 0.48,
-        0
-      );
-    }
+  const box = new THREE.Box3().setFromObject(
+    vrmInstance.scene
+  );
+
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+
+  const height = Math.max(size.y, 0.1);
+
+  // キャラクターを中央・地面に配置
+  vrmInstance.scene.position.x = -center.x;
+  vrmInstance.scene.position.y = -box.min.y;
+
+  // キャラクターの大きさ
+  const targetHeight = 2.7;
+  const scale = targetHeight / height;
+
+  vrmInstance.scene.scale.setScalar(scale);
+
+  // カメラを遠ざけて全身を表示
+  camera.position.set(
+    0,
+    1.45,
+    6.5
+  );
+
+  camera.lookAt(
+    0,
+    1.35,
+    0
+  );
+
+  camera.updateProjectionMatrix();
+}
     /* =========================================================
        LOAD VRM
     ========================================================= */
