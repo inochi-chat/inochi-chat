@@ -152,6 +152,28 @@ export function initVRM({
 
     baseModelY = vrmInstance.scene.position.y;
     animationTime = 0;
+    
+    // 腕を自然に下ろすためのボーンを取得
+    const humanoid = vrmInstance.humanoid;
+
+    const leftUpperArm =
+      humanoid?.getNormalizedBoneNode("leftUpperArm");
+
+    const rightUpperArm =
+      humanoid?.getNormalizedBoneNode("rightUpperArm");
+
+    const leftLowerArm =
+      humanoid?.getNormalizedBoneNode("leftLowerArm");
+
+    const rightLowerArm =
+      humanoid?.getNormalizedBoneNode("rightLowerArm");
+
+    console.log("腕のボーン:", {
+      leftUpperArm,
+      rightUpperArm,
+      leftLowerArm,
+      rightLowerArm
+    });
   }
 
   async function loadVRMFile(file) {
