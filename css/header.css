@@ -7,16 +7,38 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding:
+    calc(10px + env(safe-area-inset-top))
+    18px
+    10px;
+  color: white;
+  background: linear-gradient(
+    180deg,
+    rgba(5, 8, 22, .75),
+    transparent
+  );
+  backdrop-filter: blur(8px);
 }
 
 .title {
+  font-size: 18px;
+  letter-spacing: .04em;
   font-weight: bold;
 }
 
 .subtitle {
-  opacity: 0.7;
+  margin-top: 3px;
+  font-size: 10px;
+  color: rgba(230, 232, 255, .65);
+  letter-spacing: .08em;
 }
 
 .settings-button {
-  cursor: pointer;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: white;
+  background: rgba(26, 31, 65, .75);
+  font-size: 22px;
 }
