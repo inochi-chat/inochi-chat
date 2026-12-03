@@ -42,7 +42,7 @@ export function initChat({
       thinking.style.display = "none";
       showEsReply(data.reply);
       addMessage(data.reply, false);
-      playVoice(data.audio);
+      if (data.audio) playVoice(data.audio);
 
     } catch (error) {
       console.error(error);
