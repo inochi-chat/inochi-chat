@@ -184,7 +184,8 @@ export function initVRM({
       scene.add(vrm.scene);
 
       characterArea.classList.add("vrm-mode");
-
+      resizeVRM();
+      
       vrmStatus.textContent =
         "VRMを読み込みました。";
 
