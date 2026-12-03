@@ -667,6 +667,53 @@
           id="vrmStatus"
         ></div>
       </div>
+
+      
+<!-- PROMPT EDITOR -->
+<div class="settings-section">
+  <div class="settings-section-title">
+    ✨ エスの性格・会話設定
+  </div>
+
+  <div class="settings-description">
+    エスの性格や口調、好きなものなどを自由に変更できます
+  </div>
+
+  <textarea
+    id="promptEditor"
+    placeholder="エスの性格や口調を入力..."
+    style="
+      width: 100%;
+      min-height: 260px;
+      box-sizing: border-box;
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(15, 19, 42, .8);
+      color: white;
+      font-size: 14px;
+      line-height: 1.6;
+      resize: vertical;
+    "
+  ></textarea>
+
+  <button
+    id="savePromptButton"
+    class="settings-button-wide"
+    type="button"
+    style="margin-top: 10px;"
+  >
+    💾 プロンプトを保存
+  </button>
+
+  <div
+    id="promptStatus"
+    class="settings-description"
+    style="margin-top: 8px;"
+  ></div>
+</div>
+
       <!-- RESET -->
       <div class="settings-section">
         <div class="settings-section-title">
