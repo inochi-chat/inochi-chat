@@ -122,6 +122,98 @@ const chatHistory = createChatHistory(SYSTEM_PROMPT);
 const workerUrl =
   "https://inochi-gemini.0207yokotayu.workers.dev/";
 
+
+// =========================
+// AI USAGE
+// =========================
+
+const chatUsageText =
+  document.getElementById("chatUsageText");
+
+const chatUsageBar =
+  document.getElementById("chatUsageBar");
+
+const chatRemainingText =
+  document.getElementById("chatRemainingText");
+
+const voiceUsageText =
+  document.getElementById("voiceUsageText");
+
+const voiceUsageBar =
+  document.getElementById("voiceUsageBar");
+
+const voiceRemainingText =
+  document.getElementById("voiceRemainingText");
+
+const usageUpdatedAt =
+  document.getElementById("usageUpdatedAt");
+
+const refreshUsageButton =
+  document.getElementById("refreshUsageButton");
+
+async function loadUsage() {
+  try {
+    const response = await fetch(workerUrl, {
+      method: "GET",
+      cache: "no-store"
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success || !result.usage) {
+      throw new Error("利用状況を取得できませんでした");
+    }
+
+    const usage = result.usage;
+
+    const chatPercent = usage.chatLimit > 0
+      ? Math.min(100, usage.chats / usage.chatLimit * 100)
+      : 0;
+
+    const voicePercent = usage.voiceLimit > 0
+      ? Math.min(100, usage.voiceChars / usage.voiceLimit * 100)
+      : 0;
+
+    chatUsageText.textContent =
+      `${usage.chats.toLocaleString()} / ${usage.chatLimit.toLocaleString()}回`;
+
+    chatUsageBar.style.width = `${chatPercent}%`;
+
+    chatRemainingText.textContent =
+      `残り ${usage.chatsRemaining.toLocaleString()}回`;
+
+    voiceUsageText.textContent =
+      `${usage.voiceChars.toLocaleString()} / ${usage.voiceLimit.toLocaleString()}文字`;
+
+    voiceUsageBar.style.width = `${voicePercent}%`;
+
+    voiceRemainingText.textContent =
+      `残り ${usage.voiceRemaining.toLocaleString()}文字`;
+
+    usageUpdatedAt.textContent =
+      `更新：${new Date().toLocaleTimeString("ja-JP")}`;
+
+  } catch (error) {
+    chatUsageText.textContent = "取得できません";
+    voiceUsageText.textContent = "取得できません";
+
+    chatRemainingText.textContent = "通信状態を確認してね";
+    voiceRemainingText.textContent = "通信状態を確認してね";
+
+    usageUpdatedAt.textContent =
+      "利用状況の取得に失敗しました";
+  }
+}
+
+refreshUsageButton?.addEventListener("click", loadUsage);
+
+settingsButton?.addEventListener("click", loadUsage);
+
+window.addEventListener("inochi-usage-updated", loadUsage);
+
+loadUsage();
+
+
 const getAIReply = createGeminiClient({
   workerUrl,
   getSystemPrompt: () => SYSTEM_PROMPT,
