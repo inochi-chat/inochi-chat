@@ -1,7 +1,9 @@
+
 export function createGeminiClient({
   workerUrl,
   getSystemPrompt,
-  chatHistory
+  chatHistory,
+  voiceToggle
 }) {
   async function getAIReply(text) {
     chatHistory.push({
@@ -17,7 +19,8 @@ export function createGeminiClient({
       body: JSON.stringify({
         message: text,
         systemPrompt: getSystemPrompt(),
-        history: chatHistory
+        history: chatHistory,
+        voiceEnabled: voiceToggle?.checked === true
       })
     });
 
@@ -25,7 +28,7 @@ export function createGeminiClient({
 
     if (!response.ok) {
       throw new Error(
-        "Gemini接続エラー: " + JSON.stringify(data)
+        data?.error || "Gemini接続エラー"
       );
     }
 
