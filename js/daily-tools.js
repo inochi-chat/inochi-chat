@@ -621,4 +621,11 @@ export function initDailyTools() {
     clearInterval(stopwatchInterval);
     clearInterval(alarmInterval);
   });
+  
+  // AIからの予定追加をカレンダーに反映
+  window.addEventListener("inochi-data-change", () => {
+    events = loadJSON("inochi_events", []);
+    renderCalendar();
+  });
+
 }
