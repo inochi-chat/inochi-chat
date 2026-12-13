@@ -119,8 +119,11 @@ const chatHistory = createChatHistory(SYSTEM_PROMPT);
 // GEMINI
 // =========================
 
+const workerUrl =
+  "https://inochi-gemini.0207yokotayu.workers.dev/";
+
 const getAIReply = createGeminiClient({
-  workerUrl: "https://inochi-gemini.0207yokotayu.workers.dev/",
+  workerUrl,
   getSystemPrompt: () => SYSTEM_PROMPT,
   chatHistory,
   voiceToggle
