@@ -207,8 +207,6 @@ async function loadUsage() {
 
 refreshUsageButton?.addEventListener("click", loadUsage);
 
-settingsButton?.addEventListener("click", loadUsage);
-
 window.addEventListener("inochi-usage-updated", loadUsage);
 
 loadUsage();
