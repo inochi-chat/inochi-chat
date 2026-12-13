@@ -2,6 +2,8 @@ import * as THREE from "three";
 
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
+import { initTasks } from "./tasks.js";
+
 import {
   VRMLoaderPlugin,
   VRMUtils
@@ -216,8 +218,9 @@ startEsLoginGreeting({
   showEsReply
 });
 
-
 initDailyTools();
+initTasks();
 
 initApp();
+
 console.log("イノチチャット起動完了");
