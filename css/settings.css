@@ -410,3 +410,75 @@
     min-height: 36px;
   }
 }
+
+
+/* =========================
+   TODO / SHOPPING / HABITS
+========================= */
+
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.task-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  margin-top: 9px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255,255,255,.05);
+}
+
+.task-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.task-check input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: #8985f5;
+}
+
+.task-completed {
+  color: rgba(230,232,255,.4);
+  text-decoration: line-through;
+}
+
+.task-item small {
+  color: rgba(230,232,255,.6);
+  font-size: 10px;
+}
+
+.task-delete {
+  flex-shrink: 0;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  color: white;
+  background: #a94e70;
+  font-size: 11px;
+}
+
+.task-reminder-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-reminder-info strong {
+  font-size: 13px;
+}
