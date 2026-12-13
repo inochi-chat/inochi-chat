@@ -45,6 +45,8 @@ export function createGeminiClient({
       content: reply
     });
 
+    window.dispatchEvent(new Event("inochi-usage-updated"));
+    
     return data;
   }
 
