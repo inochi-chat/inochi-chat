@@ -6,7 +6,8 @@ export function initChat({
   thinking,
   getAIReply,
   playVoice,
-  showEsReply
+  showEsReply,
+  handleLocalCommand
 }) {
   function addMessage(text, user) {
     const message = document.createElement("div");
@@ -28,8 +29,7 @@ export function initChat({
 
   async function sendMessage() {
     const text = input.value.trim();
-
-    if (!text) return;
+    if (!text || send.disabled) return;
 
     addMessage(text, true);
     input.value = "";
@@ -37,23 +37,32 @@ export function initChat({
     send.disabled = true;
 
     try {
+      const localReply = handleLocalCommand
+        ? handleLocalCommand(text)
+        : null;
+
+      if (localReply) {
+        thinking.style.display = "none";
+        showEsReply(localReply);
+        addMessage(localReply, false);
+        return;
+      }
+
       const data = await getAIReply(text);
 
       thinking.style.display = "none";
       showEsReply(data.reply);
       addMessage(data.reply, false);
+
       if (data.audio) playVoice(data.audio);
 
     } catch (error) {
       console.error(error);
       thinking.style.display = "none";
-
-      addMessage(
-        "接続エラー: " + error.message,
-        false
-      );
+      addMessage("接続エラー: " + error.message, false);
 
     } finally {
+      thinking.style.display = "none";
       send.disabled = false;
       input.focus();
     }
@@ -61,7 +70,7 @@ export function initChat({
 
   send.addEventListener("click", sendMessage);
 
-  input.addEventListener("keydown", function(event) {
+  input.addEventListener("keydown", event => {
     if (event.key === "Enter") {
       event.preventDefault();
       sendMessage();
