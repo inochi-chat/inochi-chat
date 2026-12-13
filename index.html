@@ -337,6 +337,164 @@
 
   </div>
 
+  
+<!-- DAILY TOOLS BUTTON -->
+<button
+  id="dailyToolsButton"
+  class="daily-tools-button"
+  type="button"
+>
+  🗓️ 時計・予定
+</button>
+
+<!-- DAILY TOOLS -->
+<div id="dailyToolsOverlay" class="settings-overlay">
+  <div class="settings-panel daily-tools-panel">
+
+    <div class="settings-header">
+      <div class="settings-title">🗓️ 日常ツール</div>
+      <button id="dailyToolsClose" class="settings-close" type="button">×</button>
+    </div>
+
+    <!-- CLOCK -->
+    <section class="daily-section">
+      <div class="settings-section-title">🕒 時計</div>
+      <div id="dailyClock" class="daily-clock">00:00:00</div>
+      <div id="dailyDate" class="daily-date"></div>
+      <div id="dailyWeekday" class="daily-weekday"></div>
+    </section>
+
+    <!-- ALARM -->
+    <section class="daily-section">
+      <div class="settings-section-title">⏰ アラーム</div>
+
+      <label class="daily-label" for="alarmTime">時刻</label>
+      <input id="alarmTime" type="time" value="07:00">
+
+      <label class="daily-check">
+        <input id="alarmEnabled" type="checkbox">
+        アラームを有効にする
+      </label>
+
+      <button id="alarmSave" class="settings-button-wide" type="button">
+        アラームを保存
+      </button>
+
+      <button id="alarmTest" class="settings-button-wide secondary" type="button">
+        🔔 音をテスト
+      </button>
+
+      <button id="notificationPermission" class="settings-button-wide secondary" type="button">
+        通知を許可する
+      </button>
+
+      <div id="alarmStatus" class="daily-status"></div>
+    </section>
+
+    <!-- TIMER -->
+    <section class="daily-section">
+      <div class="settings-section-title">⏳ タイマー</div>
+
+      <div id="timerDisplay" class="daily-big-display">05:00</div>
+
+      <div class="daily-time-inputs">
+        <label>
+          分
+          <input id="timerMinutes" type="number" min="0" max="999" value="5">
+        </label>
+        <label>
+          秒
+          <input id="timerSeconds" type="number" min="0" max="59" value="0">
+        </label>
+      </div>
+
+      <div class="daily-button-row">
+        <button id="timerStart" type="button">開始</button>
+        <button id="timerPause" type="button">一時停止</button>
+        <button id="timerReset" type="button">リセット</button>
+      </div>
+
+      <div id="timerStatus" class="daily-status"></div>
+    </section>
+
+    <!-- STOPWATCH -->
+    <section class="daily-section">
+      <div class="settings-section-title">⏱️ ストップウォッチ</div>
+
+      <div id="stopwatchDisplay" class="daily-big-display">00:00.00</div>
+
+      <div class="daily-button-row">
+        <button id="stopwatchStart" type="button">開始</button>
+        <button id="stopwatchPause" type="button">停止</button>
+        <button id="stopwatchReset" type="button">リセット</button>
+      </div>
+    </section>
+
+    <!-- CALENDAR -->
+    <section class="daily-section">
+      <div class="settings-section-title">📅 カレンダー</div>
+
+      <div class="calendar-navigation">
+        <button id="calendarPrev" type="button">‹</button>
+        <strong id="calendarMonth">年月</strong>
+        <button id="calendarNext" type="button">›</button>
+      </div>
+
+      <button id="calendarToday" class="calendar-today" type="button">
+        今日に戻る
+      </button>
+
+      <div id="calendarGrid" class="calendar-grid"></div>
+
+      <div id="selectedDateLabel" class="settings-section-title"></div>
+      <div id="eventList"></div>
+    </section>
+
+    <!-- EVENT FORM -->
+    <section class="daily-section">
+      <div class="settings-section-title">📝 予定を追加・編集</div>
+
+      <form id="eventForm">
+        <input
+          id="eventTitle"
+          type="text"
+          maxlength="100"
+          placeholder="予定の名前"
+          required
+        >
+
+        <label class="daily-label" for="eventDate">日付</label>
+        <input id="eventDate" type="date" required>
+
+        <label class="daily-label" for="eventTime">時刻（任意）</label>
+        <input id="eventTime" type="time">
+
+        <input id="eventEditId" type="hidden">
+
+        <button class="settings-button-wide" type="submit">
+          💾 予定を保存
+        </button>
+
+        <button
+          id="eventCancelEdit"
+          class="settings-button-wide secondary"
+          type="button"
+        >
+          編集をキャンセル
+        </button>
+      </form>
+
+      <div id="eventStatus" class="daily-status"></div>
+    </section>
+
+    <div class="settings-description">
+      予定や設定はこのブラウザ内に保存されます。
+    </div>
+
+  </div>
+</div>
+
+  
   <!-- POSE EDITOR -->
 <div id="poseEditor" class="settings-overlay">
 
