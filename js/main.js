@@ -1,3 +1,4 @@
+
 import * as THREE from "three";
 
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -51,20 +52,6 @@ const settingsClose = document.getElementById("settingsClose");
 
 const voiceToggle = document.getElementById("voiceToggle");
 
-// 保存された音声設定を読み込む
-const savedVoice = localStorage.getItem("voiceEnabled");
-voiceToggle.checked = savedVoice === "true";
-
-// ON/OFFが変更されたら保存
-voiceToggle.addEventListener("change", () => {
-  localStorage.setItem(
-    "voiceEnabled",
-    String(voiceToggle.checked)
-  );
-});
-
-const playVoice = initVoice(voiceToggle);
-
 const promptEditor = document.getElementById("promptEditor");
 const savePromptButton = document.getElementById("savePromptButton");
 const resetPromptButton = document.getElementById("resetPromptButton");
@@ -83,6 +70,22 @@ const poseEditButton = document.getElementById("poseEditButton");
 const poseEditor = document.getElementById("poseEditor");
 const poseCloseButton = document.getElementById("poseCloseButton");
 const poseStatus = document.getElementById("poseStatus");
+
+// =========================
+// VOICE SETTINGS
+// =========================
+
+if (voiceToggle) {
+  const savedVoice = localStorage.getItem("voiceEnabled");
+  voiceToggle.checked = savedVoice === "true";
+
+  voiceToggle.addEventListener("change", () => {
+    localStorage.setItem(
+      "voiceEnabled",
+      String(voiceToggle.checked)
+    );
+  });
+}
 
 // =========================
 // SETTINGS
@@ -107,7 +110,9 @@ const playVoice = initVoice(voiceToggle);
 
 let SYSTEM_PROMPT = getSystemPrompt();
 
-promptEditor.value = SYSTEM_PROMPT;
+if (promptEditor) {
+  promptEditor.value = SYSTEM_PROMPT;
+}
 
 // =========================
 // CHAT HISTORY
@@ -116,12 +121,11 @@ promptEditor.value = SYSTEM_PROMPT;
 const chatHistory = createChatHistory(SYSTEM_PROMPT);
 
 // =========================
-// GEMINI
+// GEMINI WORKER
 // =========================
 
 const workerUrl =
   "https://inochi-gemini.0207yokotayu.workers.dev/";
-
 
 // =========================
 // AI USAGE
@@ -152,6 +156,18 @@ const refreshUsageButton =
   document.getElementById("refreshUsageButton");
 
 async function loadUsage() {
+  if (
+    !chatUsageText ||
+    !chatUsageBar ||
+    !chatRemainingText ||
+    !voiceUsageText ||
+    !voiceUsageBar ||
+    !voiceRemainingText ||
+    !usageUpdatedAt
+  ) {
+    return;
+  }
+
   try {
     const response = await fetch(workerUrl, {
       method: "GET",
@@ -166,34 +182,44 @@ async function loadUsage() {
 
     const usage = result.usage;
 
-    const chatPercent = usage.chatLimit > 0
-      ? Math.min(100, usage.chats / usage.chatLimit * 100)
+    const chats = Number(usage.chats) || 0;
+    const chatLimit = Number(usage.chatLimit) || 0;
+    const chatsRemaining = Number(usage.chatsRemaining) || 0;
+
+    const voiceChars = Number(usage.voiceChars) || 0;
+    const voiceLimit = Number(usage.voiceLimit) || 0;
+    const voiceRemaining = Number(usage.voiceRemaining) || 0;
+
+    const chatPercent = chatLimit > 0
+      ? Math.min(100, chats / chatLimit * 100)
       : 0;
 
-    const voicePercent = usage.voiceLimit > 0
-      ? Math.min(100, usage.voiceChars / usage.voiceLimit * 100)
+    const voicePercent = voiceLimit > 0
+      ? Math.min(100, voiceChars / voiceLimit * 100)
       : 0;
 
     chatUsageText.textContent =
-      `${usage.chats.toLocaleString()} / ${usage.chatLimit.toLocaleString()}回`;
+      `${chats.toLocaleString()} / ${chatLimit.toLocaleString()}回`;
 
     chatUsageBar.style.width = `${chatPercent}%`;
 
     chatRemainingText.textContent =
-      `残り ${usage.chatsRemaining.toLocaleString()}回`;
+      `残り ${chatsRemaining.toLocaleString()}回`;
 
     voiceUsageText.textContent =
-      `${usage.voiceChars.toLocaleString()} / ${usage.voiceLimit.toLocaleString()}文字`;
+      `${voiceChars.toLocaleString()} / ${voiceLimit.toLocaleString()}文字`;
 
     voiceUsageBar.style.width = `${voicePercent}%`;
 
     voiceRemainingText.textContent =
-      `残り ${usage.voiceRemaining.toLocaleString()}文字`;
+      `残り ${voiceRemaining.toLocaleString()}文字`;
 
     usageUpdatedAt.textContent =
       `更新：${new Date().toLocaleTimeString("ja-JP")}`;
 
   } catch (error) {
+    console.error("AI利用状況エラー:", error);
+
     chatUsageText.textContent = "取得できません";
     voiceUsageText.textContent = "取得できません";
 
@@ -205,12 +231,21 @@ async function loadUsage() {
   }
 }
 
-refreshUsageButton?.addEventListener("click", loadUsage);
+if (refreshUsageButton) {
+  refreshUsageButton.addEventListener("click", loadUsage);
+}
+
+if (settingsButton) {
+  settingsButton.addEventListener("click", loadUsage);
+}
 
 window.addEventListener("inochi-usage-updated", loadUsage);
 
 loadUsage();
 
+// =========================
+// GEMINI CLIENT
+// =========================
 
 const getAIReply = createGeminiClient({
   workerUrl,
@@ -247,54 +282,60 @@ initChat({
 // PROMPT SAVE
 // =========================
 
-savePromptButton.addEventListener("click", () => {
-  const newPrompt = promptEditor.value.trim();
+if (savePromptButton) {
+  savePromptButton.addEventListener("click", () => {
+    const newPrompt = promptEditor.value.trim();
 
-  if (!newPrompt) {
-    promptStatus.textContent = "プロンプトを入力してね。";
-    return;
-  }
+    if (!newPrompt) {
+      promptStatus.textContent = "プロンプトを入力してね。";
+      return;
+    }
 
-  SYSTEM_PROMPT = newPrompt;
+    SYSTEM_PROMPT = newPrompt;
 
-  saveSystemPrompt(SYSTEM_PROMPT);
-  updateHistoryPrompt(chatHistory, SYSTEM_PROMPT);
+    saveSystemPrompt(SYSTEM_PROMPT);
+    updateHistoryPrompt(chatHistory, SYSTEM_PROMPT);
 
-  promptStatus.textContent =
-    "保存したよ！次の返事から反映されるぜ。";
-});
+    promptStatus.textContent =
+      "保存したよ！次の返事から反映されるぜ。";
+  });
+}
 
 // =========================
 // PROMPT RESET
 // =========================
 
-resetPromptButton.addEventListener("click", () => {
-  SYSTEM_PROMPT = DEFAULT_SYSTEM_PROMPT;
+if (resetPromptButton) {
+  resetPromptButton.addEventListener("click", () => {
+    SYSTEM_PROMPT = DEFAULT_SYSTEM_PROMPT;
 
-  promptEditor.value = SYSTEM_PROMPT;
+    promptEditor.value = SYSTEM_PROMPT;
 
-  saveSystemPrompt(SYSTEM_PROMPT);
-  updateHistoryPrompt(chatHistory, SYSTEM_PROMPT);
+    saveSystemPrompt(SYSTEM_PROMPT);
+    updateHistoryPrompt(chatHistory, SYSTEM_PROMPT);
 
-  promptStatus.textContent =
-    "初期設定に戻したよ！";
-});
+    promptStatus.textContent =
+      "初期設定に戻したよ！";
+  });
+}
 
 // =========================
 // CHAT RESET
 // =========================
 
-resetButton.addEventListener("click", () => {
-  resetChatHistory({
-    chatHistory,
-    systemPrompt: SYSTEM_PROMPT,
-    messages,
-    closeSettings,
-    input
-  });
+if (resetButton) {
+  resetButton.addEventListener("click", () => {
+    resetChatHistory({
+      chatHistory,
+      systemPrompt: SYSTEM_PROMPT,
+      messages,
+      closeSettings,
+      input
+    });
 
-  clearEsReply();
-});
+    clearEsReply();
+  });
+}
 
 // =========================
 // VRM
@@ -329,10 +370,21 @@ startEsLoginGreeting({
   showEsReply
 });
 
+// =========================
+// DAILY TOOLS
+// =========================
+
 initDailyTools();
+
 initTasks();
+
 initCyberDashboard();
+
 initHomeDashboard();
+
+// =========================
+// APP
+// =========================
 
 initApp();
 
