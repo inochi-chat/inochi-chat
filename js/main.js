@@ -2,9 +2,6 @@ import * as THREE from "three";
 
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { handleLocalCommand } from "./ai-commands.js";
-import { initTasks } from "./tasks.js";
-import { initCyberDashboard } from "./cyber-dashboard.js";
-
 
 import {
   VRMLoaderPlugin,
@@ -16,6 +13,9 @@ import { initVoice } from "./voice.js";
 import { initSettings } from "./settings.js";
 import { initVRM } from "./vrm.js";
 import { initDailyTools } from "./daily-tools.js";
+import { initTasks } from "./tasks.js";
+import { initCyberDashboard } from "./cyber-dashboard.js";
+import { initHomeDashboard } from "./home-dashboard.js";
 
 import {
   getSystemPrompt,
@@ -224,6 +224,7 @@ startEsLoginGreeting({
 initDailyTools();
 initTasks();
 initCyberDashboard();
+initHomeDashboard();
 
 initApp();
 
