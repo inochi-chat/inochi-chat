@@ -464,4 +464,18 @@ export function initTasks() {
   window.addEventListener("beforeunload", () => {
     clearInterval(reminderInterval);
   });
+  
+  // AIからの変更を画面に反映
+  window.addEventListener("inochi-data-change", () => {
+    todos = load("inochi_todos", []);
+    shopping = load("inochi_shopping", []);
+    habits = load("inochi_habits", []);
+    reminders = load("inochi_reminders", []);
+
+    renderTodos();
+    renderShopping();
+    renderHabits();
+    renderReminders();
+  });
+
 }
