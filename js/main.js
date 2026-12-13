@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-
+import { handleLocalCommand } from "./ai-commands.js";
 import { initTasks } from "./tasks.js";
 
 import {
@@ -129,6 +129,7 @@ initChat({
   thinking,
   getAIReply,
   playVoice,
+  handleLocalCommand,
   showEsReply
 });
 
