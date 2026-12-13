@@ -631,3 +631,61 @@
     font-size: 9px;
   }
 }
+
+
+/* =========================
+   CHARACTER SETTINGS BUTTON FIX
+========================= */
+
+#settingsPanel #vrmLoadButton,
+#settingsPanel #pngButton,
+#settingsPanel #poseEditButton,
+#settingsPanel #vrmDeleteButton {
+  display: block;
+  position: relative;
+  clear: both;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+}
+
+#settingsPanel #vrmLoadButton {
+  margin-top: 12px;
+}
+
+#settingsPanel #pngButton.secondary,
+#settingsPanel #vrmDeleteButton.danger {
+  margin-top: 10px;
+}
+
+#settingsPanel #vrmStatus {
+  display: block;
+  clear: both;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 18px;
+  margin-top: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#settingsPanel .settings-section {
+  display: flow-root;
+}
+
+@media (max-width: 700px) {
+  #settingsPanel #vrmLoadButton,
+  #settingsPanel #pngButton,
+  #settingsPanel #poseEditButton,
+  #settingsPanel #vrmDeleteButton {
+    min-height: 50px;
+    padding: 13px 10px;
+    font-size: 13px;
+  }
+}
