@@ -51,6 +51,20 @@ const settingsClose = document.getElementById("settingsClose");
 
 const voiceToggle = document.getElementById("voiceToggle");
 
+// 保存された音声設定を読み込む
+const savedVoice = localStorage.getItem("voiceEnabled");
+voiceToggle.checked = savedVoice === "true";
+
+// ON/OFFが変更されたら保存
+voiceToggle.addEventListener("change", () => {
+  localStorage.setItem(
+    "voiceEnabled",
+    String(voiceToggle.checked)
+  );
+});
+
+const playVoice = initVoice(voiceToggle);
+
 const promptEditor = document.getElementById("promptEditor");
 const savePromptButton = document.getElementById("savePromptButton");
 const resetPromptButton = document.getElementById("resetPromptButton");
