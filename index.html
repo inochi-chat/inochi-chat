@@ -489,6 +489,79 @@
 
     <div class="settings-description">
       予定や設定はこのブラウザ内に保存されます。
+<!-- TODO -->
+<section class="daily-section">
+  <div class="settings-section-title">✅ ToDoリスト</div>
+
+  <form id="todoForm" class="task-form">
+    <input id="todoTitle" type="text" maxlength="100" placeholder="やることを入力" required>
+    <label class="daily-label" for="todoDue">期限（任意）</label>
+    <input id="todoDue" type="date">
+    <button class="settings-button-wide" type="submit">ToDoを追加</button>
+  </form>
+
+  <div id="todoStatus" class="daily-status"></div>
+  <div id="todoList"></div>
+</section>
+
+<!-- SHOPPING -->
+<section class="daily-section">
+  <div class="settings-section-title">🛒 買い物メモ</div>
+
+  <form id="shoppingForm" class="task-form">
+    <input id="shoppingName" type="text" maxlength="100" placeholder="買うものを入力" required>
+    <button class="settings-button-wide" type="submit">買い物メモに追加</button>
+  </form>
+
+  <button id="shoppingClearDone" class="settings-button-wide secondary" type="button">
+    チェック済みを整理
+  </button>
+
+  <div id="shoppingStatus" class="daily-status"></div>
+  <div id="shoppingList"></div>
+</section>
+
+<!-- HABITS -->
+<section class="daily-section">
+  <div class="settings-section-title">🌱 毎日の習慣チェック</div>
+
+  <form id="habitForm" class="task-form">
+    <input id="habitName" type="text" maxlength="100" placeholder="続けたい習慣を入力" required>
+    <button class="settings-button-wide" type="submit">習慣を追加</button>
+  </form>
+
+  <div class="settings-description">
+    今日できた習慣にチェックを入れよう。
+  </div>
+
+  <div id="habitStatus" class="daily-status"></div>
+  <div id="habitList"></div>
+</section>
+
+<!-- REMINDERS -->
+<section class="daily-section">
+  <div class="settings-section-title">🔔 リマインダー</div>
+
+  <form id="reminderForm" class="task-form">
+    <input id="reminderTitle" type="text" maxlength="100" placeholder="通知したい内容" required>
+
+    <label class="daily-label" for="reminderAt">通知する日時</label>
+    <input id="reminderAt" type="datetime-local" required>
+
+    <button class="settings-button-wide" type="submit">
+      リマインダーを登録
+    </button>
+  </form>
+
+  <button id="reminderPermission" class="settings-button-wide secondary" type="button">
+    通知を許可する
+  </button>
+
+  <div id="reminderStatus" class="daily-status"></div>
+  <div id="reminderList"></div>
+</section>
+
+      
     </div>
 
   </div>
