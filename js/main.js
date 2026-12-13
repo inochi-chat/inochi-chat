@@ -11,6 +11,7 @@ import { initChat } from "./chat.js";
 import { initVoice } from "./voice.js";
 import { initSettings } from "./settings.js";
 import { initVRM } from "./vrm.js";
+import { initDailyTools } from "./daily-tools.js";
 
 import {
   getSystemPrompt,
@@ -214,6 +215,9 @@ startEsLoginGreeting({
   getAIReply,
   showEsReply
 });
+
+
+initDailyTools();
 
 initApp();
 console.log("イノチチャット起動完了");
