@@ -79,3 +79,53 @@ export function deleteMemory(index) {
 export function clearMemories() {
   localStorage.removeItem(MEMORY_STORAGE_KEY);
 }
+
+
+const MEMORY_SUGGESTION_KEY = "inochiMemorySuggestions";
+
+export function loadMemorySuggestions() {
+  try {
+    const saved = localStorage.getItem(
+      MEMORY_SUGGESTION_KEY
+    );
+
+    return saved ? JSON.parse(saved) : [];
+
+  } catch (error) {
+    console.error("記憶候補の読み込みエラー:", error);
+    return [];
+  }
+}
+
+export function addMemorySuggestion(text) {
+  const value = text.trim();
+
+  if (!value) return loadMemorySuggestions();
+
+  const suggestions = loadMemorySuggestions();
+
+  if (!suggestions.includes(value)) {
+    suggestions.push(value);
+  }
+
+  localStorage.setItem(
+    MEMORY_SUGGESTION_KEY,
+    JSON.stringify(suggestions.slice(-20))
+  );
+
+  return suggestions;
+}
+
+export function removeMemorySuggestion(index) {
+  const suggestions = loadMemorySuggestions();
+
+  suggestions.splice(index, 1);
+
+  localStorage.setItem(
+    MEMORY_SUGGESTION_KEY,
+    JSON.stringify(suggestions)
+  );
+
+  return suggestions;
+}
+
