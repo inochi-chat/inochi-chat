@@ -275,7 +275,8 @@ initChat({
   getAIReply,
   playVoice,
   handleLocalCommand,
-  showEsReply
+  showEsReply,
+  chatHistory
 });
 
 // =========================
