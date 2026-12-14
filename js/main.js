@@ -30,7 +30,10 @@ import {
   loadMemories,
   addMemory,
   deleteMemory,
-  clearMemories
+  clearMemories,
+  loadMemorySuggestions,
+  addMemorySuggestion,
+  removeMemorySuggestion
 } from "./memory.js";
 
 import {
