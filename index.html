@@ -248,13 +248,34 @@
       <div id="promptStatus" class="settings-description"></div>
     </div>
 
-    <!-- RESET -->
-    <div class="settings-section">
-      <div class="settings-section-title">会話</div>
-      <button id="resetButton" class="settings-button-wide danger" type="button">
-        🗑️ 会話をリセット
-      </button>
-    </div>
+    
+<!-- DATA MANAGEMENT -->
+<div class="settings-section">
+  <div class="settings-section-title">🗂️ データ管理</div>
+
+  <div class="settings-description">
+    会話履歴や一時キャッシュを管理できます。
+  </div>
+
+  <button
+    id="resetButton"
+    class="settings-button-wide danger"
+    type="button"
+  >
+    🗑️ 会話履歴を削除
+  </button>
+
+  <button
+    id="clearCacheButton"
+    class="settings-button-wide secondary"
+    type="button"
+  >
+    🧹 一時キャッシュを削除
+  </button>
+
+  <div id="cacheStatus" class="settings-description"></div>
+</div>
+
 
   </div>
 </div>
