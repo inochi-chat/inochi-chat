@@ -1,5 +1,6 @@
 
 import { saveChatHistory } from "./history.js";
+
 export function createGeminiClient({
   workerUrl,
   getSystemPrompt,
@@ -13,46 +14,66 @@ export function createGeminiClient({
     });
 
     saveChatHistory(chatHistory);
-    
-    const response = await fetch(workerUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        message: text,
-        systemPrompt: getSystemPrompt(),
-        history: chatHistory,
-        voiceEnabled: voiceToggle?.checked === true
-      })
-    });
 
-    const data = await response.json();
+    try {
+      const response = await fetch(workerUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          message: text,
+          systemPrompt: getSystemPrompt(),
+          history: chatHistory,
+          voiceEnabled: voiceToggle?.checked === true
+        })
+      });
 
-    if (!response.ok) {
-      throw new Error(
-        data?.error || "Gemini接続エラー"
+      const data = await response.json();
+
+      if (!response.ok) {
+        if (data?.code === "CHAT_LIMIT") {
+          throw new Error(
+            "今月のAI利用上限（1000回）に達しました。翌月1日にリセットされます。"
+          );
+        }
+
+        if (data?.code === "RATE_LIMIT") {
+          throw new Error(
+            "送信が多すぎます。1分ほど待ってからもう一度送信してください。"
+          );
+        }
+
+        throw new Error(
+          data?.error || "Gemini接続エラー"
+        );
+      }
+
+      const reply = data?.reply;
+
+      if (!reply) {
+        throw new Error(
+          "Geminiから返答がありませんでした"
+        );
+      }
+
+      chatHistory.push({
+        role: "assistant",
+        content: reply
+      });
+
+      saveChatHistory(chatHistory);
+
+      window.dispatchEvent(
+        new Event("inochi-usage-updated")
       );
+
+      return data;
+
+    } catch (error) {
+      console.error("AIチャットエラー:", error);
+      throw error;
     }
-
-    const reply = data?.reply;
-
-    if (!reply) {
-      throw new Error(
-        "Geminiから返答がありませんでした"
-      );
-    }
-
-    chatHistory.push({
-      role: "assistant",
-      content: reply
-    });
-
-    saveChatHistory(chatHistory);
-    
-    window.dispatchEvent(new Event("inochi-usage-updated"));
-    
-    return data;
   }
 
   return getAIReply;
