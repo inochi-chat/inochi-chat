@@ -1,4 +1,5 @@
 
+import { saveChatHistory } from "./history.js";
 export function createGeminiClient({
   workerUrl,
   getSystemPrompt,
@@ -11,6 +12,8 @@ export function createGeminiClient({
       content: text
     });
 
+    saveChatHistory(chatHistory);
+    
     const response = await fetch(workerUrl, {
       method: "POST",
       headers: {
@@ -45,6 +48,8 @@ export function createGeminiClient({
       content: reply
     });
 
+    saveChatHistory(chatHistory);
+    
     window.dispatchEvent(new Event("inochi-usage-updated"));
     
     return data;
