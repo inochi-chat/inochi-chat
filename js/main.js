@@ -338,6 +338,60 @@ if (resetButton) {
   });
 }
 
+
+// =========================
+// CACHE CLEAR
+// =========================
+
+const clearCacheButton =
+  document.getElementById("clearCacheButton");
+
+const cacheStatus =
+  document.getElementById("cacheStatus");
+
+if (clearCacheButton) {
+  clearCacheButton.addEventListener("click", async () => {
+    const confirmed = window.confirm(
+      "イノチチャットの一時キャッシュを削除する？\n会話履歴や設定は削除されません。"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      if (!("caches" in window)) {
+        cacheStatus.textContent =
+          "このブラウザではキャッシュ削除に対応していません。";
+        return;
+      }
+
+      const cacheNames = await caches.keys();
+
+      const appCaches = cacheNames.filter(name =>
+        /^inochi([:-]|$)/i.test(name)
+      );
+
+      let deletedCount = 0;
+
+      for (const name of appCaches) {
+        const deleted = await caches.delete(name);
+        if (deleted) deletedCount++;
+      }
+
+      cacheStatus.textContent =
+        deletedCount > 0
+          ? `${deletedCount}個の一時キャッシュを削除しました。`
+          : "削除対象の一時キャッシュはありませんでした。";
+
+    } catch (error) {
+      console.error("キャッシュ削除エラー:", error);
+
+      cacheStatus.textContent =
+        "キャッシュ削除に失敗しました。";
+    }
+  });
+}
+
+
 // =========================
 // VRM
 // =========================
