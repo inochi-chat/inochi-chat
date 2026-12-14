@@ -626,5 +626,68 @@ if (clearMemoriesButton) {
 
 renderMemories();
 
+// =========================
+// MEMORY SUGGESTIONS
+// =========================
+
+const memorySuggestionList =
+  document.getElementById("memorySuggestionList");
+
+function renderMemorySuggestions() {
+  if (!memorySuggestionList) return;
+
+  const suggestions = loadMemorySuggestions();
+
+  memorySuggestionList.innerHTML = "";
+
+  if (suggestions.length === 0) {
+    memorySuggestionList.textContent =
+      "まだ記憶候補はありません。";
+    return;
+  }
+
+  suggestions.forEach((suggestion, index) => {
+    const item = document.createElement("div");
+
+    item.style.cssText =
+      "padding:12px;margin-top:8px;border-radius:10px;background:rgba(15,19,42,.8);";
+
+    const text = document.createElement("div");
+    text.textContent = suggestion;
+    text.style.cssText =
+      "overflow-wrap:anywhere;margin-bottom:10px;";
+
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.textContent = "記憶に登録";
+    saveButton.className = "settings-button-wide";
+
+    saveButton.addEventListener("click", () => {
+      addMemory(suggestion);
+      removeMemorySuggestion(index);
+      renderMemories();
+      renderMemorySuggestions();
+
+      if (memoryStatus) {
+        memoryStatus.textContent = "記憶に登録したよ！";
+      }
+    });
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.textContent = "今回は登録しない";
+    deleteButton.className = "settings-button-wide danger";
+
+    deleteButton.addEventListener("click", () => {
+      removeMemorySuggestion(index);
+      renderMemorySuggestions();
+    });
+
+    item.append(text, saveButton, deleteButton);
+    memorySuggestionList.appendChild(item);
+  });
+}
+
+renderMemorySuggestions();
 
 console.log("イノチチャット起動完了");
