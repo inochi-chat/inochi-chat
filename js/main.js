@@ -25,6 +25,7 @@ import {
 } from "./prompt.js";
 
 import { createGeminiClient } from "./gemini.js";
+import { loadMemories } from "./memory.js";
 
 import {
   loadChatHistory,
@@ -249,10 +250,28 @@ loadUsage();
 
 const getAIReply = createGeminiClient({
   workerUrl,
-  getSystemPrompt: () => SYSTEM_PROMPT,
+
+  getSystemPrompt: () => {
+    const memories = loadMemories();
+
+    const memoryText = memories.length > 0
+      ? memories.map(item => `・${item.text}`).join("\n")
+      : "まだ記憶はありません。";
+
+    return `${SYSTEM_PROMPT}
+
+【長期記憶】
+以下は過去に保存された情報です。
+会話の参考にしてください。
+記憶にない情報を勝手に作らないでください。
+
+${memoryText}`;
+  },
+
   chatHistory,
   voiceToggle
 });
+
 
 // =========================
 // ES REPLY
