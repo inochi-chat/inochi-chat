@@ -251,6 +251,44 @@
     
 <!-- DATA MANAGEMENT -->
 <div class="settings-section">
+  
+<!-- LONG TERM MEMORY -->
+<div class="settings-section">
+  <div class="settings-section-title">🧠 エスの長期記憶</div>
+
+  <div class="settings-description">
+    エスに覚えてほしいことを登録できます。
+  </div>
+
+  <textarea
+    id="memoryInput"
+    placeholder="例：好きな食べ物はカレー"
+    maxlength="500"
+    style="width:100%;min-height:80px;box-sizing:border-box;margin-top:12px;padding:12px;border-radius:12px;background:rgba(15,19,42,.8);color:white;"
+  ></textarea>
+
+  <button
+    id="addMemoryButton"
+    class="settings-button-wide"
+    type="button"
+  >
+    💾 記憶を登録
+  </button>
+
+  <div id="memoryStatus" class="settings-description"></div>
+
+  <div class="settings-section-title">保存した記憶</div>
+  <div id="memoryList"></div>
+
+  <button
+    id="clearMemoriesButton"
+    class="settings-button-wide danger"
+    type="button"
+  >
+    🗑️ すべての記憶を削除
+  </button>
+</div>
+
   <div class="settings-section-title">🗂️ データ管理</div>
 
   <div class="settings-description">
