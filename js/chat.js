@@ -7,7 +7,8 @@ export function initChat({
   getAIReply,
   playVoice,
   showEsReply,
-  handleLocalCommand
+  handleLocalCommand,
+  chatHistory
 }) {
   function addMessage(text, user) {
     const message = document.createElement("div");
@@ -27,6 +28,21 @@ export function initChat({
     messages.scrollTop = messages.scrollHeight;
   }
 
+    // 保存済みの会話を画面に復元
+  if (Array.isArray(chatHistory)) {
+    chatHistory.forEach(item => {
+      if (
+        item.role === "user" ||
+        item.role === "assistant"
+      ) {
+        addMessage(
+          item.content,
+          item.role === "user"
+        );
+      }
+    });
+  }
+  
   async function sendMessage() {
     const text = input.value.trim();
     if (!text || send.disabled) return;
