@@ -27,7 +27,7 @@ import {
 import { createGeminiClient } from "./gemini.js";
 
 import {
-  createChatHistory,
+  loadChatHistory,
   updateHistoryPrompt,
   resetChatHistory
 } from "./history.js";
@@ -118,7 +118,7 @@ if (promptEditor) {
 // CHAT HISTORY
 // =========================
 
-const chatHistory = createChatHistory(SYSTEM_PROMPT);
+const chatHistory = loadChatHistory(SYSTEM_PROMPT);
 
 // =========================
 // GEMINI WORKER
