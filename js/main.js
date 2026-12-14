@@ -25,7 +25,13 @@ import {
 } from "./prompt.js";
 
 import { createGeminiClient } from "./gemini.js";
-import { loadMemories } from "./memory.js";
+
+import {
+  loadMemories,
+  addMemory,
+  deleteMemory,
+  clearMemories
+} from "./memory.js";
 
 import {
   loadChatHistory,
@@ -461,5 +467,98 @@ initHomeDashboard();
 // =========================
 
 initApp();
+
+
+// =========================
+// LONG TERM MEMORY
+// =========================
+
+const memoryInput = document.getElementById("memoryInput");
+const addMemoryButton = document.getElementById("addMemoryButton");
+const memoryStatus = document.getElementById("memoryStatus");
+const memoryList = document.getElementById("memoryList");
+const clearMemoriesButton = document.getElementById("clearMemoriesButton");
+
+function renderMemories() {
+  if (!memoryList) return;
+
+  const memories = loadMemories();
+
+  memoryList.innerHTML = "";
+
+  if (memories.length === 0) {
+    memoryList.textContent = "まだ記憶はありません。";
+    return;
+  }
+
+  memories.forEach((memory, index) => {
+    const item = document.createElement("div");
+
+    item.style.cssText =
+      "display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px;margin-top:8px;border-radius:10px;background:rgba(15,19,42,.8);";
+
+    const text = document.createElement("span");
+    text.textContent = memory.text;
+    text.style.cssText = "flex:1;overflow-wrap:anywhere;";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "削除";
+    button.className = "settings-button-wide danger";
+    button.style.cssText = "width:auto;margin:0;padding:8px 12px;";
+
+    button.addEventListener("click", () => {
+      deleteMemory(index);
+      renderMemories();
+      memoryStatus.textContent = "記憶を削除したよ。";
+    });
+
+    item.append(text, button);
+    memoryList.appendChild(item);
+  });
+}
+
+if (addMemoryButton) {
+  addMemoryButton.addEventListener("click", () => {
+    const value = memoryInput.value.trim();
+
+    if (!value) {
+      memoryStatus.textContent = "覚えてほしいことを入力してね。";
+      return;
+    }
+
+    const beforeCount = loadMemories().length;
+
+    const memories = addMemory(value);
+
+    memoryInput.value = "";
+
+    memoryStatus.textContent =
+      memories.length > beforeCount
+        ? "エスが覚えたよ！"
+        : "その内容はすでに記憶しているよ。";
+
+    renderMemories();
+  });
+}
+
+if (clearMemoriesButton) {
+  clearMemoriesButton.addEventListener("click", () => {
+    const confirmed = window.confirm(
+      "保存した長期記憶をすべて削除する？"
+    );
+
+    if (!confirmed) return;
+
+    clearMemories();
+
+    memoryStatus.textContent = "すべての記憶を削除したよ。";
+
+    renderMemories();
+  });
+}
+
+renderMemories();
+
 
 console.log("イノチチャット起動完了");
