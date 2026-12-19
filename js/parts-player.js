@@ -89,7 +89,7 @@ export async function initPartsPlayer() {
     || (otherName === "maru" ? "マル" : "エス");
   switchButton.textContent = `${otherLabel}に切替`;
   switchButton.style.cssText =
-    "position:fixed;right:12px;bottom:104px;z-index:40;" +
+    "position:fixed;right:12px;top:120px;z-index:40;" +
     "padding:8px 12px;border-radius:999px;" +
     "border:1px solid rgba(210,213,255,.35);" +
     "background:rgba(15,19,42,.75);color:#fff;" +
@@ -98,6 +98,21 @@ export async function initPartsPlayer() {
     window.setCharacter(characterName === "maru" ? "es" : "maru");
   });
   document.body.appendChild(switchButton);
+
+  // 「会話」ボタンの真下に配置する
+  function placeSwitchButton() {
+    const historyButton = document.getElementById("historyOpen");
+    if (!historyButton) return;
+    const rect = historyButton.getBoundingClientRect();
+    if (rect.width === 0) return;
+    switchButton.style.left =
+      `${Math.max(8, rect.right - switchButton.offsetWidth)}px`;
+    switchButton.style.top = `${rect.bottom + 8}px`;
+    switchButton.style.right = "auto";
+  }
+  placeSwitchButton();
+  requestAnimationFrame(placeSwitchButton);
+  window.addEventListener("resize", placeSwitchButton);
 
   // キャラ名に合わせて入力欄などの表示を変える
   const charLabel =
