@@ -82,3 +82,33 @@
   font-size: 15px;
   line-height: 1.65;
 }
+
+
+/* =========================
+   返答吹き出しの調整
+   キャラと重ならない位置へ
+========================= */
+
+.es-reply {
+  left: 18px;
+  right: auto;
+  bottom: 108px;
+  transform: none;
+  width: min(430px, 62vw);
+  min-height: 1.65em;
+  transition: opacity .25s ease;
+}
+
+.es-reply:empty {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 700px) {
+  .es-reply {
+    left: 12px;
+    bottom: 102px;
+    width: min(300px, 64vw);
+    font-size: 14px;
+  }
+}
