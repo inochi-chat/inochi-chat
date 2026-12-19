@@ -88,6 +88,30 @@ export async function initPartsPlayer() {
   let speaking = false;
   window.setEsSpeaking = value => { speaking = !!value; };
 
+  // 状態：idle / thinking / speaking
+  let state = "idle";
+  let lean = 0; // 話し中の前のめり量
+  window.setEsState = value => {
+    state = ["idle", "thinking", "speaking"].includes(value)
+      ? value
+      : "idle";
+  };
+
+  // キーボード表示時にキャラを少し上へ
+  let keyboardLift = 0;
+  let keyboardTarget = 0;
+  if (window.visualViewport) {
+    const updateLift = () => {
+      const vv = window.visualViewport;
+      keyboardTarget = Math.max(
+        0,
+        Math.min(260, window.innerHeight - vv.height - vv.offsetTop)
+      );
+    };
+    window.visualViewport.addEventListener("resize", updateLift);
+    window.visualViewport.addEventListener("scroll", updateLift);
+  }
+
   function resize() {
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -123,16 +147,26 @@ export async function initPartsPlayer() {
     const breath = reduced ? 0 : Math.sin(t * Math.PI / 2); // 4秒周期
     const sway = reduced ? 0 : Math.sin(t * 0.45) * 0.006;
 
-    // 視線を滑らかに追従
-    gaze.x += (pointer.x - gaze.x) * 0.06;
-    gaze.y += (pointer.y - gaze.y) * 0.06;
+    // 視線を滑らかに追従（考え中は斜め上を見る）
+    const gazeTargetX = state === "thinking" ? -0.65 : pointer.x;
+    const gazeTargetY = state === "thinking" ? -0.55 : pointer.y;
+    gaze.x += (gazeTargetX - gaze.x) * 0.05;
+    gaze.y += (gazeTargetY - gaze.y) * 0.05;
+
+    // 話し中は少し前のめり、キーボード分だけ上へ
+    lean += ((state === "speaking" ? 1 : 0) - lean) * 0.05;
+    keyboardLift += (keyboardTarget - keyboardLift) * 0.12;
 
     // 跳ねのばね
     bounceVelocity += (-bounce * 0.18 - bounceVelocity * 0.12);
     bounce += bounceVelocity;
 
     // 頭の角度と髪の遅れ
-    const headAngle = sway * 1.6 + gaze.x * 0.02;
+    const headAngle = sway * 1.6 + gaze.x * 0.02
+      + (state === "thinking" ? 0.035 : 0)
+      + (state === "speaking" && !reduced
+        ? Math.sin(t * 2.2) * 0.008
+        : 0);
     hair.velocity += ((headAngle * 1.8 - hair.angle) * 0.045
       - hair.velocity * 0.10);
     hair.angle += hair.velocity;
@@ -165,12 +199,14 @@ export async function initPartsPlayer() {
     // 描画範囲（下寄せで立ち絵と同じ見え方に）
     const scale =
       Math.min(canvas.width / VIEW_W, canvas.height / VIEW_H)
-      * DISPLAY_SCALE;
+      * DISPLAY_SCALE
+      * (1 + lean * 0.025);
     const offsetX =
       (canvas.width - VIEW_W * scale) / 2
       + canvas.width * DISPLAY_X;
     const offsetY =
-      canvas.height - DISPLAY_BOTTOM_Y * scale;
+      canvas.height - DISPLAY_BOTTOM_Y * scale
+      - keyboardLift * (canvas.height / window.innerHeight);
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
@@ -225,7 +261,7 @@ export async function initPartsPlayer() {
         angle = headAngle;
         pivotX = 179;
       }
-      if (name === "mouth" && speaking && !reduced) {
+      if (name === "mouth" && (speaking || state === "speaking") && !reduced) {
         scaleY = 1 + Math.abs(Math.sin(t * 11)) * 0.9;
         pivotY = part.y + part.h / 2;
       }
