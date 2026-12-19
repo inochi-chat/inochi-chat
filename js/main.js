@@ -21,8 +21,13 @@ import { initHomeDashboard } from "./home-dashboard.js";
 import {
   getSystemPrompt,
   saveSystemPrompt,
-  DEFAULT_SYSTEM_PROMPT
+  getDefaultPrompt,
+  getCurrentCharacter,
+  getCharacterName,
+  applyCharacterName
 } from "./prompt.js";
+
+import { initCharacterSettings } from "./character-settings.js";
 
 import { createGeminiClient } from "./gemini.js";
 
@@ -118,11 +123,15 @@ const playVoice = initVoice(voiceToggle);
 // PROMPT
 // =========================
 
-let SYSTEM_PROMPT = getSystemPrompt();
+const CURRENT_CHARACTER = getCurrentCharacter();
+let SYSTEM_PROMPT = getSystemPrompt(CURRENT_CHARACTER);
 
 if (promptEditor) {
   promptEditor.value = SYSTEM_PROMPT;
 }
+
+// 名前変更UI（キャラごとに保存）
+initCharacterSettings(CURRENT_CHARACTER);
 
 // =========================
 // CHAT HISTORY
@@ -267,7 +276,7 @@ const getAIReply = createGeminiClient({
       ? memories.map(item => `・${item.text}`).join("\n")
       : "まだ記憶はありません。";
 
-    return `${SYSTEM_PROMPT}
+    return `${applyCharacterName(SYSTEM_PROMPT, CURRENT_CHARACTER)}
 
 【長期記憶】
 以下は過去に保存された情報です。
@@ -322,11 +331,11 @@ if (savePromptButton) {
 
     SYSTEM_PROMPT = newPrompt;
 
-    saveSystemPrompt(SYSTEM_PROMPT);
+    saveSystemPrompt(SYSTEM_PROMPT, CURRENT_CHARACTER);
     updateHistoryPrompt(chatHistory, SYSTEM_PROMPT);
 
     promptStatus.textContent =
-      "保存したよ！次の返事から反映されるぜ。";
+      `${getCharacterName(CURRENT_CHARACTER)}の設定を保存したよ！次の返事から反映されます。`;
   });
 }
 
@@ -336,11 +345,11 @@ if (savePromptButton) {
 
 if (resetPromptButton) {
   resetPromptButton.addEventListener("click", () => {
-    SYSTEM_PROMPT = DEFAULT_SYSTEM_PROMPT;
+    SYSTEM_PROMPT = getDefaultPrompt(CURRENT_CHARACTER);
 
     promptEditor.value = SYSTEM_PROMPT;
 
-    saveSystemPrompt(SYSTEM_PROMPT);
+    saveSystemPrompt(SYSTEM_PROMPT, CURRENT_CHARACTER);
     updateHistoryPrompt(chatHistory, SYSTEM_PROMPT);
 
     promptStatus.textContent =
