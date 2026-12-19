@@ -11,9 +11,9 @@ const VIEW_W = 344;   // キャラ範囲の幅
 const VIEW_H = 768;   // キャラ範囲の高さ
 
 // 表示調整（ここを変えると大きさと位置が変わる）
-const DISPLAY_SCALE = 0.86; // 大きさ（1で今まで通り）
-const DISPLAY_X = 0.07;     // 右へ寄せる量（画面幅の割合）
-const DISPLAY_BOTTOM = 0;   // 下からの浮かせ量（画面高さの割合）
+const DISPLAY_SCALE = 1.45; // 大きさ（上半身メイン）
+const DISPLAY_X = 0.05;     // 右へ寄せる量（画面幅の割合）
+const DISPLAY_BOTTOM_Y = 440; // 画面下端に合わせる高さ（440で腰あたり）
 
 // name: パーツ名 / x,y,w,h: 立ち絵での位置と大きさ
 // ax,ay: es_parts.png の中の位置
@@ -170,8 +170,7 @@ export async function initPartsPlayer() {
       (canvas.width - VIEW_W * scale) / 2
       + canvas.width * DISPLAY_X;
     const offsetY =
-      canvas.height - VIEW_H * scale
-      - canvas.height * DISPLAY_BOTTOM;
+      canvas.height - DISPLAY_BOTTOM_Y * scale;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
