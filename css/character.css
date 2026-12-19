@@ -89,3 +89,21 @@
     max-height: 82%;
   }
 }
+
+@keyframes floating {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+/* 呼吸のように、足元を軸に小さく伸縮・傾く */
+@keyframes breathing {
+  0%, 100% { transform: scaleY(1) rotate(-0.35deg); }
+  50% { transform: scaleY(1.015) rotate(0.35deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .character-body,
+  .character-image {
+    animation: none;
+  }
+}
