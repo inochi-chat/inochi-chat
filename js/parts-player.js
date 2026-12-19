@@ -1,23 +1,50 @@
 // =========================
-// エス パーツ再生（Canvas）
-// PSDパーツを1枚にまとめた es_parts.png を読み込み、
+// パーツ再生（Canvas）エス／マル共通
+// PSDパーツを1枚にまとめた画像を読み込み、
 // 呼吸・髪の揺れ・まばたき・視線追従で滑らかに動かす
+// キャラ切替: 画面左下のボタン / URLに ?char=maru
 // 読み込みに失敗したら今までの立ち絵表示のままになる
 // =========================
 
-const ATLAS_SRC = "es_parts_2x.png?v=2335";
 const ATLAS_SCALE = 2; // 画像は2倍解像度で用意してある
-const VIEW_W = 344;   // キャラ範囲の幅
-const VIEW_H = 768;   // キャラ範囲の高さ
 
-// 表示調整（ここを変えると大きさと位置が変わる）
-const DISPLAY_SCALE = 1.45; // 大きさ（上半身メイン）
-const DISPLAY_X = 0.05;     // 右へ寄せる量（画面幅の割合）
-const DISPLAY_BOTTOM_Y = 440; // 画面下端に合わせる高さ（440で腰あたり）
+const CHARACTERS = {
+  es: {
+    atlas: "es_parts_2x.png?v=2335",
+    viewW: 344, viewH: 768,
+    centerX: 179, neckY: 125, feetY: 753, headTopY: 20,
+    displayScale: 1.45, displayX: 0.05, bottomY: 440,
+    closedMouth: [400, 0],
+    parts: [{"name": "back hair", "x": 112, "y": 0, "w": 121, "h": 155, "ax": 1082, "ay": 0}, {"name": "footwear", "x": 61, "y": 598, "w": 217, "h": 155, "ax": 1328, "ay": 0}, {"name": "legwear", "x": 94, "y": 331, "w": 162, "h": 277, "ax": 530, "ay": 0}, {"name": "handwear-r", "x": 20, "y": 127, "w": 110, "h": 277, "ax": 858, "ay": 0}, {"name": "neck", "x": 158, "y": 77, "w": 40, "h": 50, "ax": 138, "ay": 596}, {"name": "handwear-l", "x": 221, "y": 129, "w": 103, "h": 289, "ax": 320, "ay": 0}, {"name": "topwear", "x": 96, "y": 106, "w": 158, "h": 296, "ax": 0, "ay": 0}, {"name": "neckwear", "x": 150, "y": 113, "w": 61, "h": 50, "ax": 222, "ay": 596}, {"name": "ears-r", "x": 128, "y": 66, "w": 22, "h": 26, "ax": 380, "ay": 596}, {"name": "ears-l", "x": 193, "y": 48, "w": 14, "h": 28, "ax": 348, "ay": 596}, {"name": "face", "x": 131, "y": 36, "w": 67, "h": 70, "ax": 0, "ay": 596}, {"name": "eyelash-r", "x": 139, "y": 66, "w": 21, "h": 12, "ax": 504, "ay": 596}, {"name": "mouth", "x": 163, "y": 84, "w": 19, "h": 12, "ax": 550, "ay": 596}, {"name": "nose", "x": 164, "y": 72, "w": 11, "h": 13, "ax": 428, "ay": 596}, {"name": "eyebrow-r", "x": 137, "y": 62, "w": 21, "h": 4, "ax": 768, "ay": 596}, {"name": "eyelash-l", "x": 171, "y": 55, "w": 23, "h": 13, "ax": 454, "ay": 596}, {"name": "eyebrow-l", "x": 168, "y": 51, "w": 22, "h": 11, "ax": 592, "ay": 596}, {"name": "eyewhite-r", "x": 142, "y": 68, "w": 17, "h": 9, "ax": 682, "ay": 596}, {"name": "eyewhite-l", "x": 173, "y": 57, "w": 19, "h": 11, "ax": 640, "ay": 596}, {"name": "irides-r", "x": 147, "y": 68, "w": 10, "h": 8, "ax": 744, "ay": 596}, {"name": "irides-l", "x": 177, "y": 58, "w": 10, "h": 9, "ax": 720, "ay": 596}, {"name": "front hair", "x": 113, "y": 2, "w": 96, "h": 144, "ax": 1766, "ay": 0}]
+  },
+  maru: {
+    atlas: "maru_parts_2x.png?v=2339",
+    viewW: 410, viewH: 768,
+    centerX: 195, neckY: 165, feetY: 754, headTopY: 30,
+    displayScale: 1.35, displayX: 0.03, bottomY: 450,
+    closedMouth: [264, 0],
+    parts: [{"name": "tail", "x": 180, "y": 209, "w": 218, "h": 280, "ax": 268, "ay": 0}, {"name": "back hair", "x": 108, "y": 13, "w": 175, "h": 173, "ax": 270, "ay": 606}, {"name": "legwear", "x": 128, "y": 370, "w": 132, "h": 301, "ax": 0, "ay": 0}, {"name": "footwear", "x": 127, "y": 657, "w": 139, "h": 97, "ax": 1422, "ay": 606}, {"name": "handwear-r", "x": 14, "y": 178, "w": 150, "h": 269, "ax": 1660, "ay": 0}, {"name": "neck", "x": 181, "y": 114, "w": 28, "h": 53, "ax": 1952, "ay": 606}, {"name": "handwear-l", "x": 231, "y": 177, "w": 143, "h": 270, "ax": 1370, "ay": 0}, {"name": "bottomwear", "x": 30, "y": 286, "w": 329, "h": 276, "ax": 708, "ay": 0}, {"name": "topwear", "x": 131, "y": 159, "w": 133, "h": 184, "ax": 0, "ay": 606}, {"name": "eyebrow-l", "x": 207, "y": 94, "w": 22, "h": 4, "ax": 410, "ay": 978}, {"name": "eyebrow-r", "x": 162, "y": 92, "w": 22, "h": 5, "ax": 362, "ay": 978}, {"name": "face", "x": 151, "y": 50, "w": 90, "h": 103, "ax": 1238, "ay": 606}, {"name": "nose", "x": 194, "y": 123, "w": 5, "h": 6, "ax": 348, "ay": 978}, {"name": "mouth", "x": 187, "y": 130, "w": 20, "h": 15, "ax": 304, "ay": 978}, {"name": "eyewhite-r", "x": 163, "y": 105, "w": 23, "h": 17, "ax": 180, "ay": 978}, {"name": "eyewhite-l", "x": 208, "y": 105, "w": 23, "h": 18, "ax": 130, "ay": 978}, {"name": "irides-r", "x": 167, "y": 106, "w": 17, "h": 16, "ax": 230, "ay": 978}, {"name": "irides-l", "x": 210, "y": 106, "w": 16, "h": 16, "ax": 268, "ay": 978}, {"name": "eyelash-l", "x": 205, "y": 102, "w": 31, "h": 22, "ax": 0, "ay": 978}, {"name": "eyelash-r", "x": 157, "y": 102, "w": 30, "h": 22, "ax": 66, "ay": 978}, {"name": "ears-l", "x": 211, "y": 14, "w": 60, "h": 56, "ax": 1828, "ay": 606}, {"name": "ears-r", "x": 122, "y": 14, "w": 60, "h": 57, "ax": 1704, "ay": 606}, {"name": "front hair", "x": 126, "y": 30, "w": 136, "h": 142, "ax": 624, "ay": 606}, {"name": "headwear", "x": 111, "y": 49, "w": 167, "h": 110, "ax": 900, "ay": 606}]
+  }
+};
 
-// name: パーツ名 / x,y,w,h: 立ち絵での位置と大きさ
-// ax,ay: es_parts.png の中の位置
-const PARTS = [{"name": "back hair", "x": 112, "y": 0, "w": 121, "h": 155, "ax": 1082, "ay": 0}, {"name": "footwear", "x": 61, "y": 598, "w": 217, "h": 155, "ax": 1328, "ay": 0}, {"name": "legwear", "x": 94, "y": 331, "w": 162, "h": 277, "ax": 530, "ay": 0}, {"name": "handwear-r", "x": 20, "y": 127, "w": 110, "h": 277, "ax": 858, "ay": 0}, {"name": "neck", "x": 158, "y": 77, "w": 40, "h": 50, "ax": 138, "ay": 596}, {"name": "handwear-l", "x": 221, "y": 129, "w": 103, "h": 289, "ax": 320, "ay": 0}, {"name": "topwear", "x": 96, "y": 106, "w": 158, "h": 296, "ax": 0, "ay": 0}, {"name": "neckwear", "x": 150, "y": 113, "w": 61, "h": 50, "ax": 222, "ay": 596}, {"name": "ears-r", "x": 128, "y": 66, "w": 22, "h": 26, "ax": 380, "ay": 596}, {"name": "ears-l", "x": 193, "y": 48, "w": 14, "h": 28, "ax": 348, "ay": 596}, {"name": "face", "x": 131, "y": 36, "w": 67, "h": 70, "ax": 0, "ay": 596}, {"name": "eyelash-r", "x": 139, "y": 66, "w": 21, "h": 12, "ax": 504, "ay": 596}, {"name": "mouth", "x": 163, "y": 84, "w": 19, "h": 12, "ax": 550, "ay": 596}, {"name": "nose", "x": 164, "y": 72, "w": 11, "h": 13, "ax": 428, "ay": 596}, {"name": "eyebrow-r", "x": 137, "y": 62, "w": 21, "h": 4, "ax": 768, "ay": 596}, {"name": "eyelash-l", "x": 171, "y": 55, "w": 23, "h": 13, "ax": 454, "ay": 596}, {"name": "eyebrow-l", "x": 168, "y": 51, "w": 22, "h": 11, "ax": 592, "ay": 596}, {"name": "eyewhite-r", "x": 142, "y": 68, "w": 17, "h": 9, "ax": 682, "ay": 596}, {"name": "eyewhite-l", "x": 173, "y": 57, "w": 19, "h": 11, "ax": 640, "ay": 596}, {"name": "irides-r", "x": 147, "y": 68, "w": 10, "h": 8, "ax": 744, "ay": 596}, {"name": "irides-l", "x": 177, "y": 58, "w": 10, "h": 9, "ax": 720, "ay": 596}, {"name": "front hair", "x": 113, "y": 2, "w": 96, "h": 144, "ax": 1766, "ay": 0}];
+const characterName =
+  new URLSearchParams(location.search).get("char")
+  || localStorage.getItem("inochiCharacter")
+  || "es";
+const CFG = CHARACTERS[characterName] || CHARACTERS.es;
+const PARTS = CFG.parts;
+const VIEW_W = CFG.viewW;
+const VIEW_H = CFG.viewH;
+const DISPLAY_SCALE = CFG.displayScale;
+const DISPLAY_X = CFG.displayX;
+const DISPLAY_BOTTOM_Y = CFG.bottomY;
+
+// キャラ切替（保存して再読み込み）
+window.setCharacter = name => {
+  if (!CHARACTERS[name]) return;
+  localStorage.setItem("inochiCharacter", name);
+  location.reload();
+};
 
 const HEAD_PARTS = new Set([
   "face", "nose", "mouth",
@@ -25,7 +52,7 @@ const HEAD_PARTS = new Set([
   "eyelash-r", "eyelash-l",
   "eyewhite-r", "eyewhite-l",
   "irides-r", "irides-l",
-  "ears-r", "ears-l"
+  "ears-r", "ears-l", "headwear"
 ]);
 const EYE_PARTS = new Set([
   "eyelash-r", "eyelash-l",
@@ -41,7 +68,7 @@ export async function initPartsPlayer() {
   if (!img || document.getElementById("partsCanvas")) return;
 
   const atlas = new Image();
-  atlas.src = ATLAS_SRC;
+  atlas.src = CFG.atlas;
   await atlas.decode(); // 失敗したら例外 → 立ち絵のまま
 
   const canvas = document.createElement("canvas");
@@ -52,6 +79,22 @@ export async function initPartsPlayer() {
   img.parentElement.appendChild(canvas);
   img.style.opacity = "0"; // 立ち絵は隠してパーツ描画に切り替え
   document.body.classList.add("parts-active");
+
+  // キャラ切替ボタン
+  const switchButton = document.createElement("button");
+  switchButton.type = "button";
+  switchButton.textContent =
+    characterName === "maru" ? "エスに切替" : "マルに切替";
+  switchButton.style.cssText =
+    "position:fixed;left:12px;bottom:12px;z-index:40;" +
+    "padding:8px 12px;border-radius:999px;" +
+    "border:1px solid rgba(210,213,255,.35);" +
+    "background:rgba(15,19,42,.75);color:#fff;" +
+    "font-size:13px;backdrop-filter:blur(10px);";
+  switchButton.addEventListener("click", () => {
+    window.setCharacter(characterName === "maru" ? "es" : "maru");
+  });
+  document.body.appendChild(switchButton);
 
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = true;
@@ -216,9 +259,9 @@ export async function initPartsPlayer() {
     ctx.translate(offsetX, offsetY);
     ctx.scale(scale, scale);
     // 全体の揺れ（足元を軸に）＋跳ね
-    ctx.translate(179, 753 + bounce);
+    ctx.translate(CFG.centerX, CFG.feetY + bounce);
     ctx.rotate(sway);
-    ctx.translate(-179, -753);
+    ctx.translate(-CFG.centerX, -CFG.feetY);
 
     // まつ毛は白目・虹彩の上に描く（見えなくならないように）
     const drawOrder = [
@@ -252,20 +295,32 @@ export async function initPartsPlayer() {
       }
       if (name === "back hair") {
         angle = backHair.angle;
-        pivotX = 179; pivotY = 20;
+        pivotX = CFG.centerX; pivotY = CFG.headTopY;
         dy = breath * 0.9;
       }
       if (HEAD_PARTS.has(name)) {
         angle = headAngle;
-        pivotX = 179; pivotY = 125; // 首を軸に頭が傾く
+        pivotX = CFG.centerX; pivotY = CFG.neckY; // 首を軸に頭が傾く
         dy = breath * 1.1;
         dx = gaze.x * 1.2;
       }
       if (name === "front hair") {
         angle = headAngle + hair.angle;
-        pivotX = 179; pivotY = 125;
+        pivotX = CFG.centerX; pivotY = CFG.neckY;
         dy = breath * 1.1;
         dx = gaze.x * 1.2;
+      }
+      if (name === "tail") {
+        angle = Math.sin(t * 1.1) * 0.035;
+        pivotX = part.x + 12;
+        pivotY = part.y + 50;
+        dy = breath * 0.8;
+      }
+      if (name === "bottomwear") {
+        dy = breath * 0.8;
+      }
+      if (name.startsWith("ears-")) {
+        angle += Math.sin(t * 1.4 + (name.endsWith("-r") ? 0 : 2)) * 0.012;
       }
       if (name.startsWith("irides")) {
         dx += gaze.x * 2.2; // 虹彩だけ視線方向へ
@@ -275,7 +330,7 @@ export async function initPartsPlayer() {
         scaleY = eyeScaleY;
         pivotY = part.y + part.h / 2; // 目の中心で潰れる
         angle = headAngle;
-        pivotX = 179;
+        pivotX = CFG.centerX;
       }
       if (name === "mouth") {
         // 上唇を固定して下側だけ少し開く（片側だけ上がらない）
@@ -294,7 +349,7 @@ export async function initPartsPlayer() {
       if (name === "mouth") {
         // 普段は閉じ口、話すときだけ開き口へクロスフェード
         drawPart(part, dx, dy, angle, pivotX, part.y + part.h / 2,
-          1, 1 - mouthAmount, 400, 0);
+          1, 1 - mouthAmount, CFG.closedMouth[0], CFG.closedMouth[1]);
         if (mouthAmount > 0.01) {
           drawPart(part, dx, dy, angle, pivotX, pivotY,
             scaleY, mouthAmount);
