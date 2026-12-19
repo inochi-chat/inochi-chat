@@ -408,9 +408,65 @@
   }
 }
 
-import("./ui-tweaks.js?v=0028")
-  .then(({ initUiTweaks }) => initUiTweaks())
-  .catch(() => {});
+
+/* =========================
+   使いやすさ調整
+   css/main.css の一番最後に追加
+========================= */
+
+/* 会話ボタンの見た目を切替ボタンと揃える */
+#historyOpen {
+  position: absolute;
+  z-index: 30;
+  top: calc(76px + env(safe-area-inset-top));
+  right: 12px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(210, 213, 255, .35);
+  background: rgba(15, 19, 42, .75);
+  color: #fff;
+  font-size: 13px;
+  backdrop-filter: blur(10px);
+}
+
+/* ダッシュボード折りたたみ時 */
+.home-dashboard.collapsed .home-clock,
+.home-dashboard.collapsed .home-date,
+.home-dashboard.collapsed .home-divider,
+.home-dashboard.collapsed .home-info-title,
+.home-dashboard.collapsed .home-info-list,
+.home-dashboard.collapsed .home-open-button {
+  display: none;
+}
+
+.home-dashboard {
+  transition: opacity .25s ease;
+}
+
+/* 返答吹き出し：長文でも画面を埋めない */
+.es-reply {
+  max-height: 24vh;
+  overflow-y: auto;
+  cursor: pointer;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 入力欄まわり：ホームバーと重ならない */
+.chat {
+  bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+#send:disabled {
+  opacity: .45;
+}
+
+/* ボタン類のタップ範囲を広げる */
+.settings-button,
+#historyOpen,
+#send {
+  min-height: 40px;
+}
+
 
 /* =========================
    CYBER POP デザイン（スマホ専用）
