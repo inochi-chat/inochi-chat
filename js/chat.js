@@ -93,6 +93,8 @@ export function initChat({
   send.addEventListener("click", sendMessage);
 
   input.addEventListener("keydown", event => {
+    // 日本語変換中のEnterでは送信しない
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
       sendMessage();
