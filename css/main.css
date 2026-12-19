@@ -408,6 +408,9 @@
   }
 }
 
+import("./ui-tweaks.js?v=0028")
+  .then(({ initUiTweaks }) => initUiTweaks())
+  .catch(() => {});
 
 /* =========================
    CYBER POP デザイン（スマホ専用）
