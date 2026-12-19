@@ -635,7 +635,7 @@ console.log("イノチチャット起動完了");
 // 他の機能が止まらないように最後に読み込む
 // =========================
 
-import("./blink.js?v=20261219")
+import("./blink.js?v=2159")
   .then(({ initBlink }) => initBlink())
   .catch(error => {
     console.warn("瞬きを読み込めませんでした:", error);
