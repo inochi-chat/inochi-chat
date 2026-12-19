@@ -97,8 +97,8 @@
 
 /* 呼吸のように、足元を軸に小さく伸縮・傾く */
 @keyframes breathing {
-  0%, 100% { transform: scaleY(1) rotate(-0.35deg); }
-  50% { transform: scaleY(1.015) rotate(0.35deg); }
+  0%, 100% { transform: scaleY(1) rotate(-0.15deg); }
+  50% { transform: scaleY(1.008) rotate(0.15deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
