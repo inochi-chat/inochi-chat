@@ -407,3 +407,136 @@
     width: min(168px, 43vw);
   }
 }
+
+
+/* =========================
+   CYBER POP デザイン（スマホ専用）
+   css/main.css の一番最後に追加
+========================= */
+
+:root {
+  --cyber-pink: #ff5fd2;
+  --cyber-cyan: #4de8ff;
+  --cyber-purple: #9a6bff;
+  --cyber-navy: #0a0e2a;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 78% 22%,
+      rgba(255, 95, 210, .20), transparent 46%),
+    radial-gradient(ellipse at 12% 78%,
+      rgba(77, 232, 255, .16), transparent 48%),
+    linear-gradient(160deg, #070a22, #141038 55%, #0a0e2a);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* うっすらスキャンライン＋グリッド */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: .5;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, .018) 0 1px,
+      transparent 1px 4px
+    );
+}
+
+/* タイトルをネオングラデーションに */
+.title {
+  background: linear-gradient(
+    90deg, var(--cyber-cyan), #c9b8ff, var(--cyber-pink)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px rgba(255, 95, 210, .45));
+  letter-spacing: 1px;
+}
+
+.subtitle {
+  color: var(--cyber-cyan);
+  letter-spacing: 3px;
+  text-shadow: 0 0 8px rgba(77, 232, 255, .7);
+}
+
+/* ガラス＋ネオン枠の共通質感 */
+.home-dashboard,
+.es-reply,
+.input-area,
+.settings-panel {
+  border: 1px solid rgba(120, 220, 255, .38);
+  box-shadow:
+    0 0 18px rgba(77, 232, 255, .14),
+    0 0 34px rgba(255, 95, 210, .10),
+    0 14px 34px rgba(0, 0, 0, .38);
+  backdrop-filter: blur(16px) saturate(1.25);
+}
+
+/* 返答吹き出しは左にネオンライン */
+.es-reply {
+  border-left: 3px solid var(--cyber-pink);
+  background:
+    linear-gradient(135deg,
+      rgba(30, 18, 66, .88),
+      rgba(12, 16, 48, .86));
+}
+
+/* ボタン類 */
+#send,
+.home-open-button,
+.settings-button-wide {
+  background: linear-gradient(
+    135deg, var(--cyber-pink), var(--cyber-purple) 60%, #4d7dff
+  );
+  box-shadow: 0 0 16px rgba(255, 95, 210, .38);
+  border: none;
+}
+
+#historyOpen,
+.settings-button {
+  border: 1px solid rgba(255, 95, 210, .55);
+  box-shadow: 0 0 12px rgba(255, 95, 210, .25);
+  background: rgba(18, 12, 48, .78);
+}
+
+/* 入力欄フォーカス時のネオン */
+#input:focus {
+  border-color: var(--cyber-cyan);
+  box-shadow:
+    0 0 0 1px rgba(77, 232, 255, .5),
+    0 0 16px rgba(77, 232, 255, .35);
+}
+
+/* 時計をサイバーに */
+.home-clock {
+  color: #eafcff;
+  text-shadow:
+    0 0 10px rgba(77, 232, 255, .85),
+    0 0 26px rgba(77, 232, 255, .4);
+}
+
+.home-live {
+  color: var(--cyber-pink);
+  text-shadow: 0 0 8px rgba(255, 95, 210, .8);
+}
+
+/* スクロールバー */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(var(--cyber-pink), var(--cyber-cyan));
+  border-radius: 999px;
+}
