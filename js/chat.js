@@ -50,6 +50,9 @@ export function initChat({
     addMessage(text, true);
     input.value = "";
     thinking.style.display = "block";
+    if (typeof window.setEsState === "function") {
+      window.setEsState("thinking"); // 考え中の仕草
+    }
     send.disabled = true;
 
     try {
@@ -75,6 +78,9 @@ export function initChat({
     } catch (error) {
       console.error(error);
       thinking.style.display = "none";
+      if (typeof window.setEsState === "function") {
+        window.setEsState("idle");
+      }
       addMessage("接続エラー: " + error.message, false);
 
     } finally {
