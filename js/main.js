@@ -644,3 +644,7 @@ import("./blink.js?v=2159")
 import("./parts-player.js?v=20261219")
   .then(({ initPartsPlayer }) => initPartsPlayer())
   .catch(() => {});
+
+import("./background.js?v=2241")
+  .then(({ initBackground }) => initBackground())
+  .catch(() => {});
