@@ -5,7 +5,8 @@
 // 読み込みに失敗したら今までの立ち絵表示のままになる
 // =========================
 
-const ATLAS_SRC = "es_parts.png?v=20261219";
+const ATLAS_SRC = "es_parts_2x.png?v=2204";
+const ATLAS_SCALE = 2; // 画像は2倍解像度で用意してある
 const VIEW_W = 344;   // キャラ範囲の幅
 const VIEW_H = 768;   // キャラ範囲の高さ
 
@@ -16,7 +17,7 @@ const DISPLAY_BOTTOM = 0;   // 下からの浮かせ量（画面高さの割合�
 
 // name: パーツ名 / x,y,w,h: 立ち絵での位置と大きさ
 // ax,ay: es_parts.png の中の位置
-const PARTS = [{"name": "back hair", "x": 112, "y": 0, "w": 121, "h": 155, "ax": 541, "ay": 0}, {"name": "footwear", "x": 61, "y": 598, "w": 217, "h": 155, "ax": 664, "ay": 0}, {"name": "legwear", "x": 94, "y": 331, "w": 162, "h": 277, "ax": 265, "ay": 0}, {"name": "handwear-r", "x": 20, "y": 127, "w": 110, "h": 277, "ax": 429, "ay": 0}, {"name": "neck", "x": 158, "y": 77, "w": 40, "h": 50, "ax": 69, "ay": 298}, {"name": "handwear-l", "x": 221, "y": 129, "w": 103, "h": 289, "ax": 160, "ay": 0}, {"name": "topwear", "x": 96, "y": 106, "w": 158, "h": 296, "ax": 0, "ay": 0}, {"name": "neckwear", "x": 150, "y": 113, "w": 61, "h": 50, "ax": 111, "ay": 298}, {"name": "ears-r", "x": 128, "y": 66, "w": 22, "h": 26, "ax": 190, "ay": 298}, {"name": "ears-l", "x": 193, "y": 48, "w": 14, "h": 28, "ax": 174, "ay": 298}, {"name": "face", "x": 131, "y": 36, "w": 67, "h": 70, "ax": 0, "ay": 298}, {"name": "eyelash-r", "x": 139, "y": 66, "w": 21, "h": 12, "ax": 252, "ay": 298}, {"name": "mouth", "x": 163, "y": 84, "w": 19, "h": 12, "ax": 275, "ay": 298}, {"name": "nose", "x": 164, "y": 72, "w": 11, "h": 13, "ax": 214, "ay": 298}, {"name": "eyebrow-r", "x": 137, "y": 62, "w": 21, "h": 4, "ax": 384, "ay": 298}, {"name": "eyelash-l", "x": 171, "y": 55, "w": 23, "h": 13, "ax": 227, "ay": 298}, {"name": "eyebrow-l", "x": 168, "y": 51, "w": 22, "h": 11, "ax": 296, "ay": 298}, {"name": "eyewhite-r", "x": 142, "y": 68, "w": 17, "h": 9, "ax": 341, "ay": 298}, {"name": "eyewhite-l", "x": 173, "y": 57, "w": 19, "h": 11, "ax": 320, "ay": 298}, {"name": "irides-r", "x": 147, "y": 68, "w": 10, "h": 8, "ax": 372, "ay": 298}, {"name": "irides-l", "x": 177, "y": 58, "w": 10, "h": 9, "ax": 360, "ay": 298}, {"name": "front hair", "x": 113, "y": 2, "w": 96, "h": 144, "ax": 883, "ay": 0}];
+const PARTS = [{"name": "back hair", "x": 112, "y": 0, "w": 121, "h": 155, "ax": 1082, "ay": 0}, {"name": "footwear", "x": 61, "y": 598, "w": 217, "h": 155, "ax": 1328, "ay": 0}, {"name": "legwear", "x": 94, "y": 331, "w": 162, "h": 277, "ax": 530, "ay": 0}, {"name": "handwear-r", "x": 20, "y": 127, "w": 110, "h": 277, "ax": 858, "ay": 0}, {"name": "neck", "x": 158, "y": 77, "w": 40, "h": 50, "ax": 138, "ay": 596}, {"name": "handwear-l", "x": 221, "y": 129, "w": 103, "h": 289, "ax": 320, "ay": 0}, {"name": "topwear", "x": 96, "y": 106, "w": 158, "h": 296, "ax": 0, "ay": 0}, {"name": "neckwear", "x": 150, "y": 113, "w": 61, "h": 50, "ax": 222, "ay": 596}, {"name": "ears-r", "x": 128, "y": 66, "w": 22, "h": 26, "ax": 380, "ay": 596}, {"name": "ears-l", "x": 193, "y": 48, "w": 14, "h": 28, "ax": 348, "ay": 596}, {"name": "face", "x": 131, "y": 36, "w": 67, "h": 70, "ax": 0, "ay": 596}, {"name": "eyelash-r", "x": 139, "y": 66, "w": 21, "h": 12, "ax": 504, "ay": 596}, {"name": "mouth", "x": 163, "y": 84, "w": 19, "h": 12, "ax": 550, "ay": 596}, {"name": "nose", "x": 164, "y": 72, "w": 11, "h": 13, "ax": 428, "ay": 596}, {"name": "eyebrow-r", "x": 137, "y": 62, "w": 21, "h": 4, "ax": 768, "ay": 596}, {"name": "eyelash-l", "x": 171, "y": 55, "w": 23, "h": 13, "ax": 454, "ay": 596}, {"name": "eyebrow-l", "x": 168, "y": 51, "w": 22, "h": 11, "ax": 592, "ay": 596}, {"name": "eyewhite-r", "x": 142, "y": 68, "w": 17, "h": 9, "ax": 682, "ay": 596}, {"name": "eyewhite-l", "x": 173, "y": 57, "w": 19, "h": 11, "ax": 640, "ay": 596}, {"name": "irides-r", "x": 147, "y": 68, "w": 10, "h": 8, "ax": 744, "ay": 596}, {"name": "irides-l", "x": 177, "y": 58, "w": 10, "h": 9, "ax": 720, "ay": 596}, {"name": "front hair", "x": 113, "y": 2, "w": 96, "h": 144, "ax": 1766, "ay": 0}];
 
 const HEAD_PARTS = new Set([
   "face", "nose", "mouth",
@@ -53,6 +54,8 @@ export async function initPartsPlayer() {
   document.body.classList.add("parts-active");
 
   const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   const reduced = window.matchMedia(
     "(prefers-reduced-motion: reduce)"
   ).matches;
@@ -87,7 +90,7 @@ export async function initPartsPlayer() {
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     canvas.width = Math.max(1, Math.round(rect.width * dpr));
     canvas.height = Math.max(1, Math.round(rect.height * dpr));
   }
@@ -102,7 +105,7 @@ export async function initPartsPlayer() {
     ctx.translate(-pivotX, -pivotY);
     ctx.drawImage(
       atlas,
-      part.ax, part.ay, part.w, part.h,
+      part.ax, part.ay, part.w * ATLAS_SCALE, part.h * ATLAS_SCALE,
       part.x, part.y, part.w, part.h
     );
     ctx.restore();
