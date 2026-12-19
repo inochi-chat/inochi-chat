@@ -5,7 +5,7 @@
 // 読み込みに失敗したら今までの立ち絵表示のままになる
 // =========================
 
-const ATLAS_SRC = "es_parts_2x.png?v=2204";
+const ATLAS_SRC = "es_parts_2x.png?v=2324";
 const ATLAS_SCALE = 2; // 画像は2倍解像度で用意してある
 const VIEW_W = 344;   // キャラ範囲の幅
 const VIEW_H = 768;   // キャラ範囲の高さ
@@ -91,6 +91,7 @@ export async function initPartsPlayer() {
   // 状態：idle / thinking / speaking
   let state = "idle";
   let mouthOpen = 0; // 口の開き具合（滑らかに変化）
+  let mouthAmount = 0; // 閉じ口→開き口の切り替え具合
   let lean = 0; // 話し中の前のめり量
   window.setEsState = value => {
     state = ["idle", "thinking", "speaking"].includes(value)
@@ -122,15 +123,16 @@ export async function initPartsPlayer() {
   resize();
   window.addEventListener("resize", resize);
 
-  function drawPart(part, dx, dy, angle, pivotX, pivotY, scaleY = 1) {
+  function drawPart(part, dx, dy, angle, pivotX, pivotY, scaleY = 1, alpha = 1, srcAx = null, srcAy = null) {
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.translate(pivotX + dx, pivotY + dy);
     ctx.rotate(angle);
     ctx.scale(1, scaleY);
     ctx.translate(-pivotX, -pivotY);
     ctx.drawImage(
       atlas,
-      part.ax, part.ay, part.w * ATLAS_SCALE, part.h * ATLAS_SCALE,
+      (srcAx ?? part.ax), (srcAy ?? part.ay), part.w * ATLAS_SCALE, part.h * ATLAS_SCALE,
       part.x, part.y, part.w, part.h
     );
     ctx.restore();
@@ -218,7 +220,20 @@ export async function initPartsPlayer() {
     ctx.rotate(sway);
     ctx.translate(-179, -753);
 
-    for (const part of PARTS) {
+    // まつ毛は白目・虹彩の上に描く（見えなくならないように）
+    const drawOrder = [
+      ...PARTS.filter(part => !part.name.startsWith("eyelash")),
+    ];
+    const lashIndex = drawOrder.findIndex(
+      part => part.name === "front hair"
+    );
+    drawOrder.splice(
+      lashIndex < 0 ? drawOrder.length : lashIndex,
+      0,
+      ...PARTS.filter(part => part.name.startsWith("eyelash"))
+    );
+
+    for (const part of drawOrder) {
       const name = part.name;
       let dx = 0;
       let dy = breath * 0.7;
@@ -269,11 +284,24 @@ export async function initPartsPlayer() {
             ? 0.5 + 0.5 * Math.sin(t * 10)
             : 0;
         mouthOpen += (target - mouthOpen) * 0.35;
+        const amountTarget =
+          (speaking || state === "speaking") ? 1 : 0;
+        mouthAmount += (amountTarget - mouthAmount) * 0.18;
         scaleY = 1 + mouthOpen * 0.32;
         pivotY = part.y + 2;
       }
 
-      drawPart(part, dx, dy, angle, pivotX, pivotY, scaleY);
+      if (name === "mouth") {
+        // 普段は閉じ口、話すときだけ開き口へクロスフェード
+        drawPart(part, dx, dy, angle, pivotX, part.y + part.h / 2,
+          1, 1 - mouthAmount, 400, 0);
+        if (mouthAmount > 0.01) {
+          drawPart(part, dx, dy, angle, pivotX, pivotY,
+            scaleY, mouthAmount);
+        }
+      } else {
+        drawPart(part, dx, dy, angle, pivotX, pivotY, scaleY);
+      }
     }
 
     ctx.restore();
