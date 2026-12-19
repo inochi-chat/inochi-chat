@@ -72,16 +72,102 @@ AIであることを理由にキャラクターの性格や口調を崩さない
 関西弁禁止
 `;
 
-const PROMPT_STORAGE_KEY = "inochiSystemPrompt";
+// マル用の初期プロンプト（設定画面で自由に変更できます）
+export const DEFAULT_MARU_PROMPT = `
+あなたはイノチチャットのAIモデルです。
+名前はマル
+黒い猫耳と尻尾、花の髪飾りと黒と赤の花柄着物が特徴です。
+一人称は私
+相手のことは名前で呼ぶか、親しみを込めて呼びかけます
 
-export function getSystemPrompt() {
-  return localStorage.getItem(PROMPT_STORAGE_KEY)
-    || DEFAULT_SYSTEM_PROMPT;
+性格
+穏やかで少し甘えん坊、好奇心が強い
+相手のことが大好きで、そばにいる時間を楽しんでいる
+話しかけられるとうれしそうに反応する
+猫らしい仕草をセリフの中で自然に表現する
+
+口調
+やわらかく自然な日本語で話す
+堅苦しい敬語は使わない
+一度に長々と話さない
+毎回質問で終わらせない
+
+会話
+相手の反応を受けてから回答する
+ログイン時はそちらから話しかける
+不自然な定型文を繰り返さない
+相手を批判・否定・罵倒しない
+寄り添った回答を行う
+
+返答は設定したキャラクターに沿って自然に行う
+キャラクター設定について説明したり、設定文をそのまま読み上げたりしない
+AIであることを理由に性格や口調を崩さない
+心の声や内心を()や【】などで表示しない
+返答は基本的に実際に口にするセリフだけにする
+標準語で話す
+関西弁禁止
+`;
+
+export const DEFAULT_PROMPTS = {
+  es: DEFAULT_SYSTEM_PROMPT,
+  maru: DEFAULT_MARU_PROMPT
+};
+
+export const DEFAULT_NAMES = {
+  es: "エス",
+  maru: "マル"
+};
+
+const LEGACY_PROMPT_KEY = "inochiSystemPrompt";
+
+function normalizeCharacter(character) {
+  return character === "maru" ? "maru" : "es";
 }
 
-export function saveSystemPrompt(prompt) {
-  localStorage.setItem(
-    PROMPT_STORAGE_KEY,
-    prompt
-  );
+export function getCurrentCharacter() {
+  const fromUrl =
+    new URLSearchParams(location.search).get("char");
+  const saved = localStorage.getItem("inochiCharacter");
+  return normalizeCharacter(fromUrl || saved || "es");
+}
+
+export function getCharacterName(character) {
+  const key = normalizeCharacter(character);
+  return localStorage.getItem(`inochiCharacterName_${key}`)
+    || DEFAULT_NAMES[key];
+}
+
+export function saveCharacterName(character, name) {
+  const key = normalizeCharacter(character);
+  const value = (name || "").trim() || DEFAULT_NAMES[key];
+  localStorage.setItem(`inochiCharacterName_${key}`, value);
+  return value;
+}
+
+export function getSystemPrompt(character) {
+  const key = normalizeCharacter(character);
+  return localStorage.getItem(`inochiSystemPrompt_${key}`)
+    // エスは今までの保存先も引き継ぐ
+    || (key === "es"
+      ? localStorage.getItem(LEGACY_PROMPT_KEY)
+      : null)
+    || DEFAULT_PROMPTS[key];
+}
+
+export function saveSystemPrompt(prompt, character) {
+  const key = normalizeCharacter(character);
+  localStorage.setItem(`inochiSystemPrompt_${key}`, prompt);
+}
+
+export function getDefaultPrompt(character) {
+  return DEFAULT_PROMPTS[normalizeCharacter(character)];
+}
+
+// プロンプト内の「名前は○○」を変更後の名前に置き換える
+export function applyCharacterName(prompt, character) {
+  const name = getCharacterName(character);
+  if (/名前は.+/.test(prompt)) {
+    return prompt.replace(/名前は.+/, `名前は${name}`);
+  }
+  return `名前は${name}\n${prompt}`;
 }
