@@ -11,7 +11,6 @@ import {
 
 import { initChat } from "./chat.js";
 import { initVoice } from "./voice.js";
-import { initBlink } from "./blink.js";
 import { initSettings } from "./settings.js";
 import { initVRM } from "./vrm.js";
 import { initDailyTools } from "./daily-tools.js";
@@ -114,7 +113,6 @@ const closeSettings = initSettings({
 // =========================
 
 const playVoice = initVoice(voiceToggle);
-initBlink();
 
 // =========================
 // PROMPT
@@ -523,69 +521,6 @@ function renderMemories() {
   });
 }
 
-// =========================
-// MEMORY SUGGESTIONS
-// =========================
-
-const memorySuggestionList =
-  document.getElementById("memorySuggestionList");
-
-function renderMemorySuggestions() {
-  if (!memorySuggestionList) return;
-
-  const suggestions = loadMemorySuggestions();
-
-  memorySuggestionList.innerHTML = "";
-
-  if (suggestions.length === 0) {
-    memorySuggestionList.textContent =
-      "現在、記憶候補はありません。";
-    return;
-  }
-
-  suggestions.forEach((suggestion, index) => {
-    const item = document.createElement("div");
-
-    item.style.cssText =
-      "padding:12px;margin-top:8px;border-radius:10px;background:rgba(15,19,42,.8);";
-
-    const text = document.createElement("div");
-    text.textContent = suggestion;
-    text.style.cssText =
-      "overflow-wrap:anywhere;margin-bottom:10px;";
-
-    const saveButton = document.createElement("button");
-    saveButton.type = "button";
-    saveButton.textContent = "記憶に登録";
-
-    saveButton.addEventListener("click", () => {
-      addMemory(suggestion);
-      removeMemorySuggestion(index);
-      renderMemories();
-      renderMemorySuggestions();
-
-      if (memoryStatus) {
-        memoryStatus.textContent = "候補を記憶に登録したよ！";
-      }
-    });
-
-    const rejectButton = document.createElement("button");
-    rejectButton.type = "button";
-    rejectButton.textContent = "今回は登録しない";
-    rejectButton.style.marginLeft = "8px";
-
-    rejectButton.addEventListener("click", () => {
-      removeMemorySuggestion(index);
-      renderMemorySuggestions();
-    });
-
-    item.append(text, saveButton, rejectButton);
-    memorySuggestionList.appendChild(item);
-  });
-}
-
-renderMemorySuggestions();
-
 if (addMemoryButton) {
   addMemoryButton.addEventListener("click", () => {
     const value = memoryInput.value.trim();
@@ -693,3 +628,15 @@ function renderMemorySuggestions() {
 renderMemorySuggestions();
 
 console.log("イノチチャット起動完了");
+
+// =========================
+// 瞬き（安全読み込み）
+// blink.js の読み込みに失敗しても、
+// 他の機能が止まらないように最後に読み込む
+// =========================
+
+import("./blink.js?v=20261219")
+  .then(({ initBlink }) => initBlink())
+  .catch(error => {
+    console.warn("瞬きを読み込めませんでした:", error);
+  });
