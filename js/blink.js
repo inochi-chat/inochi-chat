@@ -1,6 +1,6 @@
 // =========================
 // 瞬き（まばたき）
-// IMG_1964.png と image.png（目を閉じた画像）を
+// image.png と es_blink.png（目を閉じた画像）を
 // 一瞬だけ差し替えて瞬きさせる
 // =========================
 
@@ -9,8 +9,8 @@ export function initBlink() {
   const area = document.getElementById("characterArea");
   if (!image) return;
 
-  const OPEN_SRC = "IMG_1964.png";
-  const BLINK_SRC = "image.png";
+  const OPEN_SRC = "image.png";
+  const BLINK_SRC = "es_blink.png";
 
   // 動きを減らす設定の人には瞬きも止める
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
