@@ -10,7 +10,7 @@ const ATLAS_SCALE = 2; // 画像は2倍解像度で用意してある
 
 const CHARACTERS = {
   es: {
-    atlas: "es_parts_2x.png?v=2335",
+    atlas: "es_parts_2x.png?v=0001",
     viewW: 344, viewH: 768,
     centerX: 179, neckY: 125, feetY: 753, headTopY: 20,
     displayScale: 1.45, displayX: 0.05, bottomY: 440,
@@ -21,7 +21,7 @@ const CHARACTERS = {
     atlas: "maru_parts_2x.png?v=2339",
     viewW: 410, viewH: 768,
     centerX: 195, neckY: 165, feetY: 754, headTopY: 30,
-    displayScale: 1.35, displayX: 0.03, bottomY: 450,
+    displayScale: 1.35, displayX: 0.075, bottomY: 450,
     closedMouth: [264, 0],
     parts: [{"name": "tail", "x": 180, "y": 209, "w": 218, "h": 280, "ax": 268, "ay": 0}, {"name": "back hair", "x": 108, "y": 13, "w": 175, "h": 173, "ax": 270, "ay": 606}, {"name": "legwear", "x": 128, "y": 370, "w": 132, "h": 301, "ax": 0, "ay": 0}, {"name": "footwear", "x": 127, "y": 657, "w": 139, "h": 97, "ax": 1422, "ay": 606}, {"name": "handwear-r", "x": 14, "y": 178, "w": 150, "h": 269, "ax": 1660, "ay": 0}, {"name": "neck", "x": 181, "y": 114, "w": 28, "h": 53, "ax": 1952, "ay": 606}, {"name": "handwear-l", "x": 231, "y": 177, "w": 143, "h": 270, "ax": 1370, "ay": 0}, {"name": "bottomwear", "x": 30, "y": 286, "w": 329, "h": 276, "ax": 708, "ay": 0}, {"name": "topwear", "x": 131, "y": 159, "w": 133, "h": 184, "ax": 0, "ay": 606}, {"name": "eyebrow-l", "x": 207, "y": 94, "w": 22, "h": 4, "ax": 410, "ay": 978}, {"name": "eyebrow-r", "x": 162, "y": 92, "w": 22, "h": 5, "ax": 362, "ay": 978}, {"name": "face", "x": 151, "y": 50, "w": 90, "h": 103, "ax": 1238, "ay": 606}, {"name": "nose", "x": 194, "y": 123, "w": 5, "h": 6, "ax": 348, "ay": 978}, {"name": "mouth", "x": 187, "y": 130, "w": 20, "h": 15, "ax": 304, "ay": 978}, {"name": "eyewhite-r", "x": 163, "y": 105, "w": 23, "h": 17, "ax": 180, "ay": 978}, {"name": "eyewhite-l", "x": 208, "y": 105, "w": 23, "h": 18, "ax": 130, "ay": 978}, {"name": "irides-r", "x": 167, "y": 106, "w": 17, "h": 16, "ax": 230, "ay": 978}, {"name": "irides-l", "x": 210, "y": 106, "w": 16, "h": 16, "ax": 268, "ay": 978}, {"name": "eyelash-l", "x": 205, "y": 102, "w": 31, "h": 22, "ax": 0, "ay": 978}, {"name": "eyelash-r", "x": 157, "y": 102, "w": 30, "h": 22, "ax": 66, "ay": 978}, {"name": "ears-l", "x": 211, "y": 14, "w": 60, "h": 56, "ax": 1828, "ay": 606}, {"name": "ears-r", "x": 122, "y": 14, "w": 60, "h": 57, "ax": 1704, "ay": 606}, {"name": "front hair", "x": 126, "y": 30, "w": 136, "h": 142, "ax": 624, "ay": 606}, {"name": "headwear", "x": 111, "y": 49, "w": 167, "h": 110, "ax": 900, "ay": 606}]
   }
@@ -86,7 +86,7 @@ export async function initPartsPlayer() {
   switchButton.textContent =
     characterName === "maru" ? "エスに切替" : "マルに切替";
   switchButton.style.cssText =
-    "position:fixed;left:12px;bottom:12px;z-index:40;" +
+    "position:fixed;right:12px;bottom:104px;z-index:40;" +
     "padding:8px 12px;border-radius:999px;" +
     "border:1px solid rgba(210,213,255,.35);" +
     "background:rgba(15,19,42,.75);color:#fff;" +
@@ -95,6 +95,18 @@ export async function initPartsPlayer() {
     window.setCharacter(characterName === "maru" ? "es" : "maru");
   });
   document.body.appendChild(switchButton);
+
+  // キャラ名に合わせて入力欄などの表示を変える
+  const charLabel = characterName === "maru" ? "マル" : "エス";
+  const inputElement = document.getElementById("input");
+  if (inputElement) {
+    inputElement.placeholder = `${charLabel}に話しかけてね…`;
+  }
+  const thinkingElement = document.getElementById("thinking");
+  if (thinkingElement) {
+    thinkingElement.textContent = `${charLabel}が考えています…`;
+  }
+  img.alt = charLabel;
 
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = true;
