@@ -11,6 +11,7 @@ import {
 
 import { initChat } from "./chat.js";
 import { initVoice } from "./voice.js";
+import { initBlink } from "./blink.js";
 import { initSettings } from "./settings.js";
 import { initVRM } from "./vrm.js";
 import { initDailyTools } from "./daily-tools.js";
@@ -113,6 +114,7 @@ const closeSettings = initSettings({
 // =========================
 
 const playVoice = initVoice(voiceToggle);
+initBlink();
 
 // =========================
 // PROMPT
