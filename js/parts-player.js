@@ -5,7 +5,7 @@
 // 読み込みに失敗したら今までの立ち絵表示のままになる
 // =========================
 
-const ATLAS_SRC = "es_parts_2x.png?v=2324";
+const ATLAS_SRC = "es_parts_2x.png?v=2335";
 const ATLAS_SCALE = 2; // 画像は2倍解像度で用意してある
 const VIEW_W = 344;   // キャラ範囲の幅
 const VIEW_H = 768;   // キャラ範囲の高さ
