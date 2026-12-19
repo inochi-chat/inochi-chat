@@ -641,7 +641,7 @@ import("./blink.js?v=2159")
     console.warn("瞬きを読み込めませんでした:", error);
   });
 
-import("./parts-player.js?v=20261219")
+import("./parts-player.js?v=2340")
   .then(({ initPartsPlayer }) => initPartsPlayer())
   .catch(() => {});
 
