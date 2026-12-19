@@ -9,6 +9,11 @@ const ATLAS_SRC = "es_parts.png?v=20261219";
 const VIEW_W = 344;   // キャラ範囲の幅
 const VIEW_H = 768;   // キャラ範囲の高さ
 
+// 表示調整（ここを変えると大きさと位置が変わる）
+const DISPLAY_SCALE = 0.86; // 大きさ（1で今まで通り）
+const DISPLAY_X = 0.07;     // 右へ寄せる量（画面幅の割合）
+const DISPLAY_BOTTOM = 0;   // 下からの浮かせ量（画面高さの割合）
+
 // name: パーツ名 / x,y,w,h: 立ち絵での位置と大きさ
 // ax,ay: es_parts.png の中の位置
 const PARTS = [{"name": "back hair", "x": 112, "y": 0, "w": 121, "h": 155, "ax": 541, "ay": 0}, {"name": "footwear", "x": 61, "y": 598, "w": 217, "h": 155, "ax": 664, "ay": 0}, {"name": "legwear", "x": 94, "y": 331, "w": 162, "h": 277, "ax": 265, "ay": 0}, {"name": "handwear-r", "x": 20, "y": 127, "w": 110, "h": 277, "ax": 429, "ay": 0}, {"name": "neck", "x": 158, "y": 77, "w": 40, "h": 50, "ax": 69, "ay": 298}, {"name": "handwear-l", "x": 221, "y": 129, "w": 103, "h": 289, "ax": 160, "ay": 0}, {"name": "topwear", "x": 96, "y": 106, "w": 158, "h": 296, "ax": 0, "ay": 0}, {"name": "neckwear", "x": 150, "y": 113, "w": 61, "h": 50, "ax": 111, "ay": 298}, {"name": "ears-r", "x": 128, "y": 66, "w": 22, "h": 26, "ax": 190, "ay": 298}, {"name": "ears-l", "x": 193, "y": 48, "w": 14, "h": 28, "ax": 174, "ay": 298}, {"name": "face", "x": 131, "y": 36, "w": 67, "h": 70, "ax": 0, "ay": 298}, {"name": "eyelash-r", "x": 139, "y": 66, "w": 21, "h": 12, "ax": 252, "ay": 298}, {"name": "mouth", "x": 163, "y": 84, "w": 19, "h": 12, "ax": 275, "ay": 298}, {"name": "nose", "x": 164, "y": 72, "w": 11, "h": 13, "ax": 214, "ay": 298}, {"name": "eyebrow-r", "x": 137, "y": 62, "w": 21, "h": 4, "ax": 384, "ay": 298}, {"name": "eyelash-l", "x": 171, "y": 55, "w": 23, "h": 13, "ax": 227, "ay": 298}, {"name": "eyebrow-l", "x": 168, "y": 51, "w": 22, "h": 11, "ax": 296, "ay": 298}, {"name": "eyewhite-r", "x": 142, "y": 68, "w": 17, "h": 9, "ax": 341, "ay": 298}, {"name": "eyewhite-l", "x": 173, "y": 57, "w": 19, "h": 11, "ax": 320, "ay": 298}, {"name": "irides-r", "x": 147, "y": 68, "w": 10, "h": 8, "ax": 372, "ay": 298}, {"name": "irides-l", "x": 177, "y": 58, "w": 10, "h": 9, "ax": 360, "ay": 298}, {"name": "front hair", "x": 113, "y": 2, "w": 96, "h": 144, "ax": 883, "ay": 0}];
@@ -155,9 +160,15 @@ export async function initPartsPlayer() {
     const eyeScaleY = 1 - blink * 0.92;
 
     // 描画範囲（下寄せで立ち絵と同じ見え方に）
-    const scale = Math.min(canvas.width / VIEW_W, canvas.height / VIEW_H);
-    const offsetX = (canvas.width - VIEW_W * scale) / 2;
-    const offsetY = canvas.height - VIEW_H * scale;
+    const scale =
+      Math.min(canvas.width / VIEW_W, canvas.height / VIEW_H)
+      * DISPLAY_SCALE;
+    const offsetX =
+      (canvas.width - VIEW_W * scale) / 2
+      + canvas.width * DISPLAY_X;
+    const offsetY =
+      canvas.height - VIEW_H * scale
+      - canvas.height * DISPLAY_BOTTOM;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
