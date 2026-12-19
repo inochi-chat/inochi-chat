@@ -640,3 +640,7 @@ import("./blink.js?v=20261219")
   .catch(error => {
     console.warn("瞬きを読み込めませんでした:", error);
   });
+
+import("./parts-player.js?v=20261219")
+  .then(({ initPartsPlayer }) => initPartsPlayer())
+  .catch(() => {});
