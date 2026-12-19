@@ -83,8 +83,11 @@ export async function initPartsPlayer() {
   // キャラ切替ボタン
   const switchButton = document.createElement("button");
   switchButton.type = "button";
-  switchButton.textContent =
-    characterName === "maru" ? "エスに切替" : "マルに切替";
+  const otherName = characterName === "maru" ? "es" : "maru";
+  const otherLabel =
+    localStorage.getItem(`inochiCharacterName_${otherName}`)
+    || (otherName === "maru" ? "マル" : "エス");
+  switchButton.textContent = `${otherLabel}に切替`;
   switchButton.style.cssText =
     "position:fixed;right:12px;bottom:104px;z-index:40;" +
     "padding:8px 12px;border-radius:999px;" +
@@ -97,7 +100,9 @@ export async function initPartsPlayer() {
   document.body.appendChild(switchButton);
 
   // キャラ名に合わせて入力欄などの表示を変える
-  const charLabel = characterName === "maru" ? "マル" : "エス";
+  const charLabel =
+    localStorage.getItem(`inochiCharacterName_${characterName}`)
+    || (characterName === "maru" ? "マル" : "エス");
   const inputElement = document.getElementById("input");
   if (inputElement) {
     inputElement.placeholder = `${charLabel}に話しかけてね…`;
