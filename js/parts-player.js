@@ -90,6 +90,7 @@ export async function initPartsPlayer() {
 
   // 状態：idle / thinking / speaking
   let state = "idle";
+  let mouthOpen = 0; // 口の開き具合（滑らかに変化）
   let lean = 0; // 話し中の前のめり量
   window.setEsState = value => {
     state = ["idle", "thinking", "speaking"].includes(value)
@@ -261,9 +262,15 @@ export async function initPartsPlayer() {
         angle = headAngle;
         pivotX = 179;
       }
-      if (name === "mouth" && (speaking || state === "speaking") && !reduced) {
-        scaleY = 1 + Math.abs(Math.sin(t * 11)) * 0.9;
-        pivotY = part.y + part.h / 2;
+      if (name === "mouth") {
+        // 上唇を固定して下側だけ少し開く（片側だけ上がらない）
+        const target =
+          (speaking || state === "speaking") && !reduced
+            ? 0.5 + 0.5 * Math.sin(t * 10)
+            : 0;
+        mouthOpen += (target - mouthOpen) * 0.35;
+        scaleY = 1 + mouthOpen * 0.32;
+        pivotY = part.y + 2;
       }
 
       drawPart(part, dx, dy, angle, pivotX, pivotY, scaleY);
