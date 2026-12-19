@@ -657,3 +657,7 @@ import("./parts-player.js?v=2340")
 import("./background.js?v=2241")
   .then(({ initBackground }) => initBackground())
   .catch(() => {});
+
+import("./ui-tweaks.js?v=0028")
+  .then(({ initUiTweaks }) => initUiTweaks())
+  .catch(() => {});
