@@ -384,3 +384,26 @@
   margin-top: 8px;
   text-align: center;
 }
+
+
+/* =========================
+   画面の重なり修正
+   css/main.css の一番最後に追加
+========================= */
+
+/* DAILY SPACEボタンはダッシュボード内のボタンと重複するので隠す */
+.daily-tools-button {
+  display: none;
+}
+
+/* ダッシュボードを少し下げてヘッダーと離す */
+.home-dashboard {
+  top: calc(96px + env(safe-area-inset-top));
+}
+
+@media (max-width: 700px) {
+  .home-dashboard {
+    top: calc(92px + env(safe-area-inset-top));
+    width: min(168px, 43vw);
+  }
+}
