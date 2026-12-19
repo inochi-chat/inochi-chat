@@ -113,3 +113,29 @@
   animation: breathing 4s ease-in-out infinite;
   will-change: transform;
 }
+
+
+/* =========================
+   パーツ再生中の調整
+   CSS浮遊と二重にならないよう止める
+========================= */
+
+body.parts-active .character-body,
+body.parts-active .character-image {
+  animation: none;
+}
+
+/* 腰の切り口を下へフェード＋影 */
+#partsCanvas {
+  filter: drop-shadow(0 14px 30px rgba(0, 0, 0, .45));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black 82%,
+    transparent 99%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    black 82%,
+    transparent 99%
+  );
+}
