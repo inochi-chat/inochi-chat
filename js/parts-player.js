@@ -138,10 +138,18 @@ export async function initPartsPlayer() {
   // 視線・傾きの目標と現在値（lerpで滑らかに追従）
   const pointer = { x: 0, y: 0 };
   const gaze = { x: 0, y: 0 };
+  let lastPointerAt = 0;
   window.addEventListener("pointermove", event => {
     pointer.x = (event.clientX / window.innerWidth - 0.5) * 2;
     pointer.y = (event.clientY / window.innerHeight - 0.5) * 2;
+    lastPointerAt = performance.now();
   }, { passive: true });
+
+  // 待っている間の視線さまよい・首かしげ
+  const wander = { x: 0, y: 0, nextAt: 0 };
+  const tilt = { angle: 0, target: 0, nextAt: 0 };
+  // 耳のぴくぴく（ランダム）
+  const earTwitch = { side: "", until: 0, nextAt: 0 };
 
   // タップで小さく跳ねる
   let bounce = 0;
@@ -222,14 +230,40 @@ export async function initPartsPlayer() {
     if (vrmMode || document.hidden) return;
 
     const t = now / 1000;
-    const breath = reduced ? 0 : Math.sin(t * Math.PI / 2); // 4秒周期
-    const sway = reduced ? 0 : Math.sin(t * 0.45) * 0.006;
+    // 呼吸：吸うのは短く、吐くのは長く（自然なリズム）
+    const breathPhase = (t % 4.4) / 4.4;
+    const breath = reduced ? 0 :
+      breathPhase < 0.38
+        ? Math.sin(breathPhase / 0.38 * Math.PI / 2)
+        : Math.cos((breathPhase - 0.38) / 0.62 * Math.PI / 2);
+    // 体重移動のようなゆっくりした揺れ（2つの周期の合成）
+    const sway = reduced ? 0 :
+      Math.sin(t * 0.42) * 0.005 + Math.sin(t * 0.17 + 1.3) * 0.004;
 
-    // 視線を滑らかに追従（考え中は斜め上を見る）
-    const gazeTargetX = state === "thinking" ? -0.65 : pointer.x;
-    const gazeTargetY = state === "thinking" ? -0.55 : pointer.y;
-    gaze.x += (gazeTargetX - gaze.x) * 0.05;
-    gaze.y += (gazeTargetY - gaze.y) * 0.05;
+    // 視線：考え中は斜め上、待機中はときどきさまよう
+    if (!reduced && now >= wander.nextAt) {
+      wander.x = (Math.random() - 0.5) * 0.9;
+      wander.y = (Math.random() - 0.5) * 0.5;
+      wander.nextAt = now + 2200 + Math.random() * 2600;
+    }
+    if (!reduced && now >= tilt.nextAt) {
+      tilt.target = (Math.random() - 0.5) * 0.045;
+      tilt.nextAt = now + 5000 + Math.random() * 6000;
+    }
+    tilt.angle += (tilt.target - tilt.angle) * 0.02;
+    if (!reduced && now >= earTwitch.nextAt) {
+      earTwitch.side = Math.random() < 0.5 ? "ears-r" : "ears-l";
+      earTwitch.until = now + 260;
+      earTwitch.nextAt = now + 3500 + Math.random() * 6000;
+    }
+    const pointerActive = now - lastPointerAt < 5000;
+    const gazeTargetX = state === "thinking" ? -0.65
+      : pointerActive ? pointer.x : wander.x;
+    const gazeTargetY = state === "thinking" ? -0.55
+      : pointerActive ? pointer.y : wander.y;
+    // 視線は少し速く、頭は遅れてついていく
+    gaze.x += (gazeTargetX - gaze.x) * 0.09;
+    gaze.y += (gazeTargetY - gaze.y) * 0.09;
 
     // 話し中は少し前のめり、キーボード分だけ上へ
     lean += ((state === "speaking" ? 1 : 0) - lean) * 0.05;
@@ -240,7 +274,7 @@ export async function initPartsPlayer() {
     bounce += bounceVelocity;
 
     // 頭の角度と髪の遅れ
-    const headAngle = sway * 1.6 + gaze.x * 0.02
+    const headAngle = sway * 1.6 + gaze.x * 0.016 + tilt.angle
       + (state === "thinking" ? 0.035 : 0)
       + (state === "speaking" && !reduced
         ? Math.sin(t * 2.2) * 0.008
@@ -351,7 +385,7 @@ export async function initPartsPlayer() {
         dx = gaze.x * 0.7;
       }
       if (name === "tail") {
-        angle = Math.sin(t * 1.1) * 0.035;
+        angle = Math.sin(t * 1.1) * 0.03 + Math.sin(t * 2.3 + 0.8) * 0.012;
         pivotX = part.x + 12;
         pivotY = part.y + 50;
         dy = breath * 0.8;
@@ -361,6 +395,14 @@ export async function initPartsPlayer() {
       }
       if (name.startsWith("ears-")) {
         angle += Math.sin(t * 1.4 + (name.endsWith("-r") ? 0 : 2)) * 0.012;
+        if (name === earTwitch.side && now < earTwitch.until) {
+          angle += Math.sin((earTwitch.until - now) / 260 * Math.PI) * 0.06;
+        }
+      }
+      if (name.startsWith("eyebrow")) {
+        // 話し中は少し上がり、考え中は少し寄る
+        dy += state === "speaking" ? -0.8
+          : state === "thinking" ? 0.5 : 0;
       }
       if (name.startsWith("irides")) {
         dx += gaze.x * 2.2; // 虹彩だけ視線方向へ
