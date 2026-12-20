@@ -599,3 +599,59 @@ body::before {
   background: linear-gradient(var(--cyber-pink), var(--cyber-cyan));
   border-radius: 999px;
 }
+
+
+/* =========================
+   白い風景に合わせた明るいUI
+   css/main.css の一番最後に追加
+========================= */
+
+body {
+  background: #fff7fa;
+  color: #3a2b45;
+}
+
+/* キャラの切り抜き縁を白い光でなじませる */
+#partsCanvas {
+  filter:
+    drop-shadow(0 0 18px rgba(255, 255, 255, .9))
+    drop-shadow(0 14px 28px rgba(190, 140, 170, .35));
+}
+
+/* カード類を白ガラスに */
+.home-dashboard,
+.es-reply,
+.input-area {
+  background: rgba(255, 255, 255, .72);
+  border: 1px solid rgba(255, 170, 210, .55);
+  color: #3a2b45;
+  box-shadow:
+    0 0 18px rgba(255, 170, 210, .25),
+    0 14px 34px rgba(190, 140, 170, .22);
+}
+
+.home-clock {
+  color: #4a3560;
+  text-shadow: 0 0 12px rgba(255, 170, 210, .55);
+}
+
+.home-date,
+.home-info-list {
+  color: #6b5578;
+}
+
+#input {
+  background: rgba(255, 255, 255, .85);
+  color: #3a2b45;
+  border: 1px solid rgba(255, 170, 210, .6);
+}
+
+#input::placeholder {
+  color: rgba(107, 85, 120, .6);
+}
+
+.header {
+  background: linear-gradient(
+    180deg, rgba(255,255,255,.85), rgba(255,255,255,0)
+  );
+}
