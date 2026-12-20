@@ -655,3 +655,36 @@ body {
     180deg, rgba(255,255,255,.85), rgba(255,255,255,0)
   );
 }
+
+
+/* =========================
+   画面修正2
+   css/main.css の一番最後に追加
+========================= */
+
+/* スキャンラインを弱くして文字を読みやすく */
+body::before {
+  opacity: .16;
+}
+
+/* ダッシュボード見出しを濃く */
+.home-dashboard-header {
+  color: #7a4a8f;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.home-info-title {
+  color: #c2438f;
+}
+
+.home-info-list {
+  color: #4a3560;
+}
+
+/* タイトルの淡い部分が白背景に溶けないように */
+.title {
+  filter:
+    drop-shadow(0 1px 0 rgba(255,255,255,.9))
+    drop-shadow(0 0 10px rgba(255, 95, 210, .35));
+}
