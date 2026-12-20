@@ -644,20 +644,20 @@ console.log("イノチチャット起動完了");
 // 他の機能が止まらないように最後に読み込む
 // =========================
 
-import("./blink.js?v=2159")
+import("./blink.js?v=2160")
   .then(({ initBlink }) => initBlink())
   .catch(error => {
     console.warn("瞬きを読み込めませんでした:", error);
   });
 
-import("./parts-player.js?v=0034")
+import("./parts-player.js?v=0035")
   .then(({ initPartsPlayer }) => initPartsPlayer())
   .catch(() => {});
 
-import("./background.js?v=2241")
+import("./background.js?v=2242")
   .then(({ initBackground }) => initBackground())
   .catch(() => {});
 
-import("./ui-tweaks.js?v=0028")
+import("./ui-tweaks.js?v=0029")
   .then(({ initUiTweaks }) => initUiTweaks())
   .catch(() => {});
