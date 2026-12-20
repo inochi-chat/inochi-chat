@@ -58,9 +58,47 @@ export async function initPartsPlayer() {
   const img = document.getElementById("characterImage");
   if (!img || document.getElementById("partsCanvas")) return;
 
-  const base = new Image();
-  base.src = CFG.src;
-  await base.decode();
+  const loaded = new Image();
+  loaded.src = CFG.src;
+  try {
+    await loaded.decode();
+  } catch (error) {
+    // 読み込めないときは通常の画像表示に切り替える
+    img.src = CFG.src;
+    img.style.opacity = "1";
+    console.warn("キャラ画像を読み込めませんでした:", error);
+    return;
+  }
+
+  // 花火の絵は背景込みの四角い画像なので、
+  // 四辺をぼかして白い風景背景に溶け込ませる
+  let base = loaded;
+  if (characterName === "maru") {
+    const feathered = document.createElement("canvas");
+    feathered.width = CFG.viewW;
+    feathered.height = CFG.viewH;
+    const fctx = feathered.getContext("2d");
+    fctx.drawImage(loaded, 0, 0, CFG.viewW, CFG.viewH);
+    fctx.globalCompositeOperation = "destination-in";
+
+    const side = fctx.createLinearGradient(0, 0, CFG.viewW, 0);
+    side.addColorStop(0, "rgba(0,0,0,0)");
+    side.addColorStop(0.10, "rgba(0,0,0,1)");
+    side.addColorStop(0.90, "rgba(0,0,0,1)");
+    side.addColorStop(1, "rgba(0,0,0,0)");
+    fctx.fillStyle = side;
+    fctx.fillRect(0, 0, CFG.viewW, CFG.viewH);
+
+    const vertical = fctx.createLinearGradient(0, 0, 0, CFG.viewH);
+    vertical.addColorStop(0, "rgba(0,0,0,0)");
+    vertical.addColorStop(0.05, "rgba(0,0,0,1)");
+    vertical.addColorStop(0.88, "rgba(0,0,0,1)");
+    vertical.addColorStop(1, "rgba(0,0,0,0)");
+    fctx.fillStyle = vertical;
+    fctx.fillRect(0, 0, CFG.viewW, CFG.viewH);
+
+    base = feathered;
+  }
 
   const canvas = document.createElement("canvas");
   canvas.id = "partsCanvas";
