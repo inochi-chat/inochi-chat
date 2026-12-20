@@ -1,17 +1,37 @@
 // =========================
-// 高画質パーツ再生（エス／花火）
-// 元イラストそのまま＋範囲マスクでパーツ分け
-// 呼吸・まばたき・視線・口パク・髪/耳の揺れ
+// Live2D方式パーツ再生（メッシュ変形）エス／花火共通
+// PSDで分けたパーツを格子メッシュに割り、頂点を
+// なめらかな変形フィールドで動かして描く。
+// 範囲マスク方式と違い、動いても下の絵が二重に見えない。
+//
+// 仕組み（inochi-studio の用語に合わせた簡易版）:
+//   パーツ = メッシュ（頂点グリッド）
+//   変形   = デフォーマ（呼吸・首かしげ・髪の曲げ等）
+//   動き   = パラメータ（ParamBreath, ParamAngleZ など）
+// 画像は今までの es_parts_2x.png / maru_parts_2x.png をそのまま使う。
+// キャラ切替: 「会話」ボタンの下のボタン / URLに ?char=maru
+//
+// 自作キャラ対応:
+//   「スタジオで作る」ボタンから inochi-studio のLive2Dエディタを開き、
+//   そこで書き出した .inochi.json を「キャラ読込」で読み込むと、
+//   自作キャラとして同じメッシュ変形で動く（IndexedDBに保存）。
 // =========================
 
+const STUDIO_URL = "https://inochi-chat.github.io/inochi-studio/live2d/";
+
+// エス／花火は大きなイラストを土台にする（1枚絵＋範囲リグ）。
+// 画像全体をメッシュ変形するので、範囲マスク方式のような
+// 二重像・口の残りが出ない。まばたきと閉じ口だけ
+// 縁をぼかした肌色パッチで表現する。
 const CHARACTERS = {
   es: {
-    src: "es_hq.png?v=1032",
+    type: "hq",
+    src: "es_hq.png?v=1127",
     viewW: 1229, viewH: 2048,
-    centerX: 616, neckY: 520, feetY: 1980,
+    centerX: 616, neckY: 520, feetY: 1980, headTopY: 16,
+    waistY: 1100,
     displayScale: 1.22, displayX: 0.04, bottomY: 1420,
     skin: "#f3ddd8",
-    head: { x: 288, y: 16, w: 896, h: 608 },
     hair: { x: 272, y: 32, w: 832, h: 520 },
     ears: [],
     eyes: [
@@ -19,15 +39,20 @@ const CHARACTERS = {
       { x: 688, y: 328, w: 120, h: 62 }
     ],
     mouth: { x: 640, y: 456, w: 96, h: 64 },
-    motion: { earTwitch: false, tilt: 0.5, wander: 0.6 }
+    smile: false,
+    // エス: 落ち着いた動き（耳は動かさない）
+    motion: { earTwitch: false, earSway: 0, tilt: 0.5, wander: 0.6, tail: false },
+    parts: []
   },
   maru: {
-    src: "hanabi_hq.jpg?v=1032",
+    type: "hq",
+    src: "hanabi_hq.jpg?v=1127",
+    featherEdges: true, // 花の背景込みの四角い絵なので四辺をぼかす
     viewW: 1546, viewH: 2554,
-    centerX: 784, neckY: 1330, feetY: 2450,
+    centerX: 784, neckY: 1330, feetY: 2450, headTopY: 0,
+    waistY: 1750,
     displayScale: 1.28, displayX: 0.03, bottomY: 1780,
     skin: "#f7e3dc",
-    head: { x: 336, y: 0, w: 1260, h: 1260 },
     hair: { x: 420, y: 112, w: 1190, h: 980 },
     ears: [
       { x: 322, y: 0, w: 462, h: 504 },
@@ -38,66 +63,392 @@ const CHARACTERS = {
       { x: 1008, y: 966, w: 190, h: 110 }
     ],
     mouth: { x: 777, y: 1225, w: 84, h: 52 },
-    motion: { earTwitch: true, tilt: 1, wander: 1 }
+    smile: true,
+    // 花火: 猫らしく耳がぴくぴくする
+    motion: { earTwitch: true, earSway: 0.012, tilt: 1, wander: 1, tail: false },
+    parts: []
   }
 };
 
-const characterName =
+let characterName =
   new URLSearchParams(location.search).get("char")
   || localStorage.getItem("inochiCharacter")
   || "es";
-const CFG = CHARACTERS[characterName] || CHARACTERS.es;
+if (!CHARACTERS[characterName] && characterName !== "custom") {
+  characterName = "es";
+}
+let CFG = CHARACTERS[characterName] || CHARACTERS.es;
+let PARTS = CFG.parts;
+let DRAW_ORDER = [];
 
+// まつ毛は白目・虹彩の上に描く（見えなくならないように）
+function buildDrawOrder(parts) {
+  const order = parts.filter(part => !part.name.startsWith("eyelash"));
+  const index = order.findIndex(part => part.name === "front hair");
+  order.splice(
+    index < 0 ? order.length : index,
+    0,
+    ...parts.filter(part => part.name.startsWith("eyelash"))
+  );
+  return order;
+}
+
+// キャラ切替（保存して再読み込み）
 window.setCharacter = name => {
-  if (!CHARACTERS[name]) return;
+  if (!CHARACTERS[name] && name !== "custom") return;
   localStorage.setItem("inochiCharacter", name);
   location.reload();
 };
+
+// ---------- 自作キャラ（スタジオ書き出し）の保存・読み込み ----------
+// 画像入りJSONは大きいので localStorage ではなく IndexedDB に保存する
+function openCharacterDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("inochi-characters", 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("characters");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbGet(key) {
+  const db = await openCharacterDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction("characters")
+      .objectStore("characters").get(key);
+    request.onsuccess = () => resolve(request.result ?? null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbSet(key, value) {
+  const db = await openCharacterDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction("characters", "readwrite")
+      .objectStore("characters").put(value, key);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbDelete(key) {
+  const db = await openCharacterDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction("characters", "readwrite")
+      .objectStore("characters").delete(key);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// スタジオのパーツ名・カテゴリを、動き付けに使う名前へそろえる
+function canonicalPartName(part) {
+  const raw = String(part.name || "").split("/").pop().trim().toLowerCase();
+  const category = String(part.category || "");
+  const side = /(-l|_l| left|左)$/.test(raw) ? "-l"
+    : /(-r|_r| right|右)$/.test(raw) ? "-r" : "";
+  const rules = [
+    ["front hair", ["front hair", "fronthair", "bang", "fringe", "前髪"]],
+    ["back hair", ["back hair", "backhair", "後ろ髪", "後髪"]],
+    ["side hair", ["side hair", "sidehair", "横髪"]],
+    ["tail", ["tail", "しっぽ", "尻尾"]],
+    ["eyebrow", ["eyebrow", "brow", "眉"]],
+    ["eyewhite", ["eyewhite", "sclera", "白目"]],
+    ["irides", ["irides", "iris", "虹彩"]],
+    ["eyelash", ["eyelash", "まつ毛", "まつげ"]],
+    ["nose", ["nose", "鼻"]],
+    ["mouth", ["mouth", "lip", "口"]],
+    ["handwear", ["handwear", "glove", "手袋", "袖"]],
+    ["bottomwear", ["bottomwear", "スカート", "下半身の服"]],
+    ["legwear", ["legwear", "靴下", "タイツ"]],
+    ["footwear", ["footwear", "shoe", "靴"]],
+    ["headwear", ["headwear", "earwear", "neckwear", "hat", "帽子", "髪飾り"]],
+    ["topwear", ["topwear", "cloth", "dress", "shirt", "上半身の服", "服"]],
+    ["ears", ["ears", "ear", "耳"]],
+    ["neck", ["neck", "首"]],
+    ["face", ["face", "skin", "顔"]]
+  ];
+  for (const [name, words] of rules) {
+    if (words.some(word => raw.includes(word) || category.includes(word))) {
+      return name + side;
+    }
+  }
+  return raw || "part";
+}
+
+function loadImageFromDataUrl(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("画像を読み込めませんでした"));
+    image.src = dataUrl;
+  });
+}
+
+// スタジオ書き出しJSON → このプレイヤー用の設定に変換する
+// パーツ画像は1枚のアトラスに詰め直す（描画を速くするため）
+async function buildCustomCharacter(data) {
+  if (!data || data.format !== "inochi-live2d"
+      || !Array.isArray(data.assets) || !Array.isArray(data.parts)) {
+    throw new Error("スタジオで書き出したファイルではないようです");
+  }
+  // スタジオの範囲プリセット付き（大きな1枚絵＋範囲リグ）の場合
+  if (data.chat?.rig?.base) {
+    const rig = data.chat.rig;
+    const basePart = data.parts.find(part =>
+      part && data.assets[part.assetIndex]?.data
+      && part.width === rig.base.w && part.height === rig.base.h)
+      || data.parts.filter(part => part && data.assets[part.assetIndex]?.data)
+        .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    if (basePart) {
+      const image = await loadImageFromDataUrl(
+        data.assets[basePart.assetIndex].data);
+      const canvas = document.createElement("canvas");
+      canvas.width = basePart.width;
+      canvas.height = basePart.height;
+      canvas.getContext("2d").drawImage(
+        image, 0, 0, basePart.width, basePart.height);
+      const rel = region => region ? {
+        x: region.x - (basePart.x || 0),
+        y: region.y - (basePart.y || 0),
+        w: region.w, h: region.h
+      } : null;
+      const eyes = (rig.eyes || []).map(eye => ({
+        x: eye.x - (basePart.x || 0) + eye.w / 2,
+        y: eye.y - (basePart.y || 0) + eye.h / 2,
+        w: eye.w, h: eye.h
+      }));
+      const mouthRegion = rel(rig.mouth);
+      return {
+        type: "hq",
+        atlasCanvas: canvas,
+        atlasScale: 1,
+        viewW: basePart.width, viewH: basePart.height,
+        centerX: rig.centerX - (basePart.x || 0),
+        neckY: rig.neckY - (basePart.y || 0),
+        headTopY: 0,
+        feetY: basePart.height - 8,
+        waistY: basePart.height * 0.55,
+        displayScale: rig.displayScale || 1.25,
+        displayX: 0.04,
+        bottomY: rig.bottomY - (basePart.y || 0),
+        skin: rig.skin || "#f6e0da",
+        hair: rel(rig.hair),
+        ears: (rig.ears || []).map(rel),
+        eyes,
+        mouth: mouthRegion ? {
+          x: mouthRegion.x + mouthRegion.w / 2,
+          y: mouthRegion.y + mouthRegion.h / 2,
+          w: mouthRegion.w, h: mouthRegion.h
+        } : null,
+        smile: !!rig.smile,
+        motion: rig.motion || {
+          earTwitch: false, earSway: 0, tilt: 0.7, wander: 0.8, tail: false
+        },
+        parts: []
+      };
+    }
+  }
+
+  const visibleParts = data.parts.filter(part =>
+    !String(part?.name || "").startsWith("region:") &&
+    part && part.visible !== false
+    && data.assets[part.assetIndex]?.data
+    && part.width > 0 && part.height > 0
+  );
+  if (visibleParts.length === 0) {
+    throw new Error("表示できるパーツがありませんでした");
+  }
+
+  const images = await Promise.all(visibleParts.map(part =>
+    loadImageFromDataUrl(data.assets[part.assetIndex].data)
+  ));
+
+  // 全パーツの範囲を求めて、左上を (0,0) にそろえる
+  const minX = Math.min(...visibleParts.map(part => part.x || 0));
+  const minY = Math.min(...visibleParts.map(part => part.y || 0));
+  const maxX = Math.max(...visibleParts.map(
+    part => (part.x || 0) + part.width));
+  const maxY = Math.max(...visibleParts.map(
+    part => (part.y || 0) + part.height));
+  const viewW = Math.max(1, Math.round(maxX - minX));
+  const viewH = Math.max(1, Math.round(maxY - minY));
+
+  const parts = visibleParts.map((part, index) => ({
+    name: canonicalPartName(part),
+    x: (part.x || 0) - minX,
+    y: (part.y || 0) - minY,
+    w: part.width,
+    h: part.height,
+    opacity: part.opacity ?? 1,
+    rotation: part.rotation || 0,
+    scaleX: part.scaleX ?? 1,
+    scaleY: part.scaleY ?? 1,
+    image: images[index],
+    ax: 0, ay: 0
+  }));
+
+  // アトラスへ棚詰め（閉じ口の絵も一緒に描く）
+  const mouth = parts.find(part => part.name === "mouth");
+  const items = parts.map(part => ({
+    w: Math.ceil(part.w), h: Math.ceil(part.h), part
+  }));
+  if (mouth) {
+    items.push({ w: Math.ceil(mouth.w), h: Math.ceil(mouth.h), mouth: true });
+  }
+  const atlasW = 2048;
+  let cursorX = 0, cursorY = 0, shelfH = 0;
+  for (const item of items) {
+    if (cursorX + item.w + 4 > atlasW) {
+      cursorX = 0;
+      cursorY += shelfH + 4;
+      shelfH = 0;
+    }
+    item.ax = cursorX;
+    item.ay = cursorY;
+    cursorX += item.w + 4;
+    shelfH = Math.max(shelfH, item.h);
+  }
+  const atlas = document.createElement("canvas");
+  atlas.width = atlasW;
+  atlas.height = cursorY + shelfH + 4;
+  const actx = atlas.getContext("2d");
+  let closedMouth = null;
+  for (const item of items) {
+    if (item.mouth) {
+      closedMouth = [item.ax, item.ay];
+      // 閉じ口：薄いピンクの線（しっぽがある子はやさしい微笑み）
+      const smile = parts.some(part => part.name === "tail");
+      actx.strokeStyle = "rgba(214,130,145,.95)";
+      actx.lineWidth = Math.max(1.5, item.h * 0.14);
+      actx.lineCap = "round";
+      actx.beginPath();
+      if (smile) {
+        actx.moveTo(item.ax + item.w * 0.16, item.ay + item.h * 0.36);
+        actx.quadraticCurveTo(
+          item.ax + item.w * 0.5, item.ay + item.h * 0.78,
+          item.ax + item.w * 0.84, item.ay + item.h * 0.36
+        );
+      } else {
+        actx.moveTo(item.ax + item.w * 0.14, item.ay + item.h * 0.5);
+        actx.lineTo(item.ax + item.w * 0.86, item.ay + item.h * 0.5);
+      }
+      actx.stroke();
+    } else {
+      item.part.ax = item.ax;
+      item.part.ay = item.ay;
+      actx.drawImage(item.part.image, item.ax, item.ay, item.w, item.h);
+    }
+  }
+  parts.forEach(part => delete part.image);
+
+  const face = parts.find(part => part.name === "face");
+  const neck = parts.find(part => part.name === "neck");
+  const hasTail = parts.some(part => part.name === "tail");
+  const centerX = face ? face.x + face.w / 2 : viewW / 2;
+  const neckY = neck ? neck.y + neck.h * 0.25
+    : face ? face.y + face.h : viewH * 0.22;
+  const headParts = parts.filter(part =>
+    /hair|ears|headwear/.test(part.name));
+  const headTopY = headParts.length
+    ? Math.min(...headParts.map(part => part.y))
+    : 0;
+
+  return {
+    atlasCanvas: atlas,
+    atlasScale: 1,
+    viewW, viewH,
+    centerX, neckY, headTopY,
+    feetY: viewH - 8,
+    waistY: viewH * 0.55,
+    displayScale: Math.max(1, Math.min(2.2, 1280 / viewH)),
+    displayX: 0.04,
+    bottomY: viewH * 0.58,
+    closedMouth,
+    motion: {
+      earTwitch: hasTail,
+      earSway: hasTail ? 0.012 : 0,
+      tilt: hasTail ? 1 : 0.7,
+      wander: 0.8,
+      tail: hasTail
+    },
+    parts
+  };
+}
+
+// ---------- 小さな数学道具 ----------
+const clamp01 = value => Math.max(0, Math.min(1, value));
+// edge0→edge1 で 0→1 になめらかに変わる
+function smoothstep(edge0, edge1, value) {
+  const t = clamp01((value - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
 
 export async function initPartsPlayer() {
   const img = document.getElementById("characterImage");
   if (!img || document.getElementById("partsCanvas")) return;
 
-  const loaded = new Image();
-  loaded.src = CFG.src;
+  // 自作キャラが選ばれていれば、保存済みJSONから組み立てる
+  let hasCustom = false;
   try {
-    await loaded.decode();
+    hasCustom = !!(await idbGet("customCharacter"));
   } catch (error) {
-    // 読み込めないときは通常の画像表示に切り替える
-    img.src = CFG.src;
-    img.style.opacity = "1";
-    console.warn("キャラ画像を読み込めませんでした:", error);
-    return;
+    console.warn("自作キャラの保存を確認できませんでした:", error);
   }
+  if (characterName === "custom") {
+    try {
+      const saved = await idbGet("customCharacter");
+      if (!saved) throw new Error("自作キャラが保存されていません");
+      CFG = await buildCustomCharacter(JSON.parse(saved));
+    } catch (error) {
+      console.warn("自作キャラを読み込めませんでした:", error);
+      characterName = "es";
+      CFG = CHARACTERS.es;
+    }
+  }
+  PARTS = CFG.parts;
+  DRAW_ORDER = buildDrawOrder(PARTS);
 
-  // 花火の絵は背景込みの四角い画像なので、
-  // 四辺をぼかして白い風景背景に溶け込ませる
-  let base = loaded;
-  if (characterName === "maru") {
-    const feathered = document.createElement("canvas");
-    feathered.width = CFG.viewW;
-    feathered.height = CFG.viewH;
-    const fctx = feathered.getContext("2d");
-    fctx.drawImage(loaded, 0, 0, CFG.viewW, CFG.viewH);
-    fctx.globalCompositeOperation = "destination-in";
-
-    const side = fctx.createLinearGradient(0, 0, CFG.viewW, 0);
-    side.addColorStop(0, "rgba(0,0,0,0)");
-    side.addColorStop(0.10, "rgba(0,0,0,1)");
-    side.addColorStop(0.90, "rgba(0,0,0,1)");
-    side.addColorStop(1, "rgba(0,0,0,0)");
-    fctx.fillStyle = side;
-    fctx.fillRect(0, 0, CFG.viewW, CFG.viewH);
-
-    const vertical = fctx.createLinearGradient(0, 0, 0, CFG.viewH);
-    vertical.addColorStop(0, "rgba(0,0,0,0)");
-    vertical.addColorStop(0.05, "rgba(0,0,0,1)");
-    vertical.addColorStop(0.88, "rgba(0,0,0,1)");
-    vertical.addColorStop(1, "rgba(0,0,0,0)");
-    fctx.fillStyle = vertical;
-    fctx.fillRect(0, 0, CFG.viewW, CFG.viewH);
-
-    base = feathered;
+  let atlas;
+  if (CFG.atlasCanvas) {
+    atlas = CFG.atlasCanvas;
+  } else {
+    const loaded = new Image();
+    loaded.src = CFG.src;
+    try {
+      await loaded.decode();
+    } catch (error) {
+      // 読み込めないときは今までの立ち絵表示のまま
+      console.warn("キャラ画像を読み込めませんでした:", error);
+      return;
+    }
+    atlas = loaded;
+    if (CFG.featherEdges) {
+      // 背景込みの四角い絵は四辺をぼかして風景に溶け込ませる
+      const feathered = document.createElement("canvas");
+      feathered.width = CFG.viewW;
+      feathered.height = CFG.viewH;
+      const fctx = feathered.getContext("2d");
+      fctx.drawImage(loaded, 0, 0, CFG.viewW, CFG.viewH);
+      fctx.globalCompositeOperation = "destination-in";
+      const side = fctx.createLinearGradient(0, 0, CFG.viewW, 0);
+      side.addColorStop(0, "rgba(0,0,0,0)");
+      side.addColorStop(0.10, "rgba(0,0,0,1)");
+      side.addColorStop(0.90, "rgba(0,0,0,1)");
+      side.addColorStop(1, "rgba(0,0,0,0)");
+      fctx.fillStyle = side;
+      fctx.fillRect(0, 0, CFG.viewW, CFG.viewH);
+      const vertical = fctx.createLinearGradient(0, 0, 0, CFG.viewH);
+      vertical.addColorStop(0, "rgba(0,0,0,0)");
+      vertical.addColorStop(0.05, "rgba(0,0,0,1)");
+      vertical.addColorStop(0.88, "rgba(0,0,0,1)");
+      vertical.addColorStop(1, "rgba(0,0,0,0)");
+      fctx.fillStyle = vertical;
+      fctx.fillRect(0, 0, CFG.viewW, CFG.viewH);
+      atlas = feathered;
+    }
   }
 
   const canvas = document.createElement("canvas");
@@ -106,187 +457,677 @@ export async function initPartsPlayer() {
     "position:absolute;inset:0;width:100%;height:100%;" +
     "pointer-events:none;z-index:1;";
   img.parentElement.appendChild(canvas);
-  img.style.opacity = "0";
+  img.style.opacity = "0"; // 立ち絵は隠してパーツ描画に切り替え
   document.body.classList.add("parts-active");
 
-  // キャラ切替ボタン（会話ボタンの下）
-  const otherName = characterName === "maru" ? "es" : "maru";
-  const otherLabel =
-    localStorage.getItem(`inochiCharacterName_${otherName}`)
-    || (otherName === "maru" ? "花火" : "エス");
-  const switchButton = document.createElement("button");
-  switchButton.type = "button";
-  switchButton.textContent = `${otherLabel}に切替`;
-  switchButton.style.cssText =
+  // 右側のボタン列（切替・スタジオ・読み込み）
+  const buttonColumn = document.createElement("div");
+  buttonColumn.style.cssText =
     "position:fixed;right:12px;top:120px;z-index:40;" +
-    "padding:8px 12px;border-radius:999px;" +
-    "border:1px solid rgba(255,95,210,.55);" +
-    "background:rgba(18,12,48,.78);color:#fff;" +
-    "font-size:13px;backdrop-filter:blur(10px);" +
-    "box-shadow:0 0 12px rgba(255,95,210,.25);min-height:40px;";
-  switchButton.addEventListener("click", () => {
-    window.setCharacter(otherName);
-  });
-  document.body.appendChild(switchButton);
+    "display:flex;flex-direction:column;gap:8px;align-items:flex-end;";
+  document.body.appendChild(buttonColumn);
 
+  function makeSideButton(label) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.style.cssText =
+      "padding:8px 12px;border-radius:999px;" +
+      "border:1px solid rgba(255,95,210,.55);" +
+      "background:rgba(255,255,255,.78);color:#4a3560;" +
+      "font-size:13px;backdrop-filter:blur(10px);" +
+      "box-shadow:0 0 12px rgba(255,95,210,.25);min-height:40px;";
+    buttonColumn.appendChild(button);
+    return button;
+  }
+
+  // キャラ切替（エス→花火→自作キャラ→エス…）
+  const cycle = hasCustom ? ["es", "maru", "custom"] : ["es", "maru"];
+  const nextName = cycle[(cycle.indexOf(characterName) + 1) % cycle.length];
+  const nextLabel =
+    localStorage.getItem(`inochiCharacterName_${nextName}`)
+    || (nextName === "maru" ? "花火"
+      : nextName === "custom" ? "自作キャラ" : "エス");
+  const switchButton = makeSideButton(`${nextLabel}に切替`);
+  switchButton.addEventListener("click", () => {
+    window.setCharacter(nextName);
+  });
+
+  // スタジオで作る（Live2Dエディタを新しいタブで開く）
+  const studioButton = makeSideButton("スタジオで作る");
+  studioButton.addEventListener("click", () => {
+    window.open(STUDIO_URL, "_blank");
+  });
+
+  // スタジオで書き出したキャラを読み込む
+  const importButton = makeSideButton("キャラ読込");
+  const importInput = document.createElement("input");
+  importInput.type = "file";
+  importInput.accept = ".json,.inochi.json,application/json";
+  importInput.hidden = true;
+  document.body.appendChild(importInput);
+  importButton.addEventListener("click", () => importInput.click());
+  importInput.addEventListener("change", async () => {
+    const file = importInput.files?.[0];
+    importInput.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      // 先に組み立てて、動くファイルか確かめてから保存する
+      await buildCustomCharacter(data);
+      await idbSet("customCharacter", text);
+      const name = String(data.project?.name || "").trim();
+      if (name && name !== "Untitled Model") {
+        localStorage.setItem("inochiCharacterName_custom", name);
+      }
+      localStorage.setItem("inochiCharacter", "custom");
+      alert("自作キャラを読み込みました！");
+      location.reload();
+    } catch (error) {
+      console.error(error);
+      alert("読み込めませんでした: " + error.message
+        + "\nスタジオの「チャット用に書き出し」で作った"
+        + "ファイルを選んでね。");
+    }
+  });
+
+  // 自作キャラの削除（保存されているときだけ）
+  if (hasCustom) {
+    const deleteButton = makeSideButton("自作キャラ削除");
+    deleteButton.addEventListener("click", async () => {
+      if (!confirm("保存した自作キャラを削除しますか？")) return;
+      try {
+        await idbDelete("customCharacter");
+      } catch (error) {
+        console.warn(error);
+      }
+      if (characterName === "custom") {
+        localStorage.setItem("inochiCharacter", "es");
+      }
+      location.reload();
+    });
+  }
+
+  // 「会話」ボタンの真下に配置する
   function placeSwitchButton() {
     const historyButton = document.getElementById("historyOpen");
     if (!historyButton) return;
     const rect = historyButton.getBoundingClientRect();
     if (rect.width === 0) return;
-    switchButton.style.left =
-      `${Math.max(8, rect.right - switchButton.offsetWidth)}px`;
-    switchButton.style.top = `${rect.bottom + 8}px`;
-    switchButton.style.right = "auto";
+    buttonColumn.style.left =
+      `${Math.max(8, rect.right - buttonColumn.offsetWidth)}px`;
+    buttonColumn.style.top = `${rect.bottom + 8}px`;
+    buttonColumn.style.right = "auto";
   }
   placeSwitchButton();
   requestAnimationFrame(placeSwitchButton);
-  addEventListener("resize", placeSwitchButton);
+  window.addEventListener("resize", placeSwitchButton);
 
+  // キャラ名に合わせて入力欄などの表示を変える
   const charLabel =
     localStorage.getItem(`inochiCharacterName_${characterName}`)
-    || (characterName === "maru" ? "花火" : "エス");
+    || (characterName === "maru" ? "花火"
+      : characterName === "custom" ? "自作キャラ" : "エス");
   const inputElement = document.getElementById("input");
-  if (inputElement) inputElement.placeholder = `${charLabel}に話しかけてね…`;
+  if (inputElement) {
+    inputElement.placeholder = `${charLabel}に話しかけてね…`;
+  }
   const thinkingElement = document.getElementById("thinking");
-  if (thinkingElement) thinkingElement.textContent = `${charLabel}が考えています…`;
+  if (thinkingElement) {
+    thinkingElement.textContent = `${charLabel}が考えています…`;
+  }
   img.alt = charLabel;
 
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+
+  // ---------- パラメータ（動きの値） ----------
+  const param = {
+    breath: 0,        // ParamBreath 呼吸 0..1
+    angleZ: 0,        // ParamAngleZ 首かしげ
+    eyeBallX: 0,      // ParamEyeBallX 視線
+    eyeBallY: 0,      // ParamEyeBallY
+    eyeOpen: 1,       // ParamEyeOpen まばたき 1=開 0=閉
+    mouthOpen: 0,     // ParamMouthOpenY 口の開き
+    mouthForm: 0,     // 閉じ口→開き口の切り替え 0..1
+    hairSway: 0,      // 髪の遅れ（ばね）
+    backHairSway: 0,
+    bodySway: 0,      // 体重移動
+    lean: 0           // 話し中の前のめり
+  };
 
   const pointer = { x: 0, y: 0 };
-  const gaze = { x: 0, y: 0 };
   let lastPointerAt = 0;
-  addEventListener("pointermove", event => {
-    pointer.x = (event.clientX / innerWidth - 0.5) * 2;
-    pointer.y = (event.clientY / innerHeight - 0.5) * 2;
+  window.addEventListener("pointermove", event => {
+    pointer.x = (event.clientX / window.innerWidth - 0.5) * 2;
+    pointer.y = (event.clientY / window.innerHeight - 0.5) * 2;
     lastPointerAt = performance.now();
   }, { passive: true });
 
   const wander = { x: 0, y: 0, nextAt: 0 };
   const tilt = { angle: 0, target: 0, nextAt: 0 };
-  const earTwitch = { side: -1, until: 0, nextAt: 0 };
-  const hair = { angle: 0, velocity: 0 };
+  const earTwitch = { side: "", until: 0, nextAt: 0 };
 
-  let bounce = 0, bounceVelocity = 0;
+  // タップで小さく跳ねる
+  let bounce = 0;
+  let bounceVelocity = 0;
   img.parentElement.addEventListener("pointerdown", () => {
-    bounceVelocity = -3.2;
+    bounceVelocity = -2.4;
   });
 
+  // 髪のばね（頭の動きに遅れて揺れる）
+  const hair = { angle: 0, velocity: 0 };
+  const backHair = { angle: 0, velocity: 0 };
+
+  // まばたき
   let blinkStart = -1;
   let nextBlink = performance.now() + 1800;
   let blinkQueued = false;
 
+  // 口パク用：音声再生側から window.setEsSpeaking(true/false)
   let speaking = false;
   window.setEsSpeaking = value => { speaking = !!value; };
+
+  // 状態：idle / thinking / speaking
   let state = "idle";
-  let mouthOpen = 0, mouthAmount = 0, lean = 0;
   window.setEsState = value => {
-    state = ["idle", "thinking", "speaking"].includes(value) ? value : "idle";
+    state = ["idle", "thinking", "speaking"].includes(value)
+      ? value
+      : "idle";
   };
 
-  let keyboardLift = 0, keyboardTarget = 0;
+  // キーボード表示時にキャラを少し上へ
+  let keyboardLift = 0;
+  let keyboardTarget = 0;
   if (window.visualViewport) {
     const updateLift = () => {
       const vv = window.visualViewport;
-      keyboardTarget = Math.max(0, Math.min(260,
-        innerHeight - vv.height - vv.offsetTop));
+      keyboardTarget = Math.max(
+        0,
+        Math.min(260, window.innerHeight - vv.height - vv.offsetTop)
+      );
     };
-    visualViewport.addEventListener("resize", updateLift);
-    visualViewport.addEventListener("scroll", updateLift);
+    window.visualViewport.addEventListener("resize", updateLift);
+    window.visualViewport.addEventListener("scroll", updateLift);
   }
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     canvas.width = Math.max(1, Math.round(rect.width * dpr));
     canvas.height = Math.max(1, Math.round(rect.height * dpr));
   }
   resize();
-  addEventListener("resize", resize);
+  window.addEventListener("resize", resize);
 
-  // 範囲を楕円マスクで切り取って描く
-  function drawRegion(region, dx, dy, angle, pivotX, pivotY, alpha = 1) {
+  // ---------- メッシュ描画 ----------
+  // パーツを格子に割り、各マスを2つの三角形として
+  // アフィン変換で貼る（Live2Dのメッシュ描画と同じ考え方）
+
+  // 三角形 src(3点) → dst(3点) に画像を貼る
+  function drawTriangle(sx, sy, dst, image = atlas) {
+    const [a, b, c] = dst;
+    // 継ぎ目が出ないよう三角形を中心から少しだけ膨らませる
+    const cx = (a[0] + b[0] + c[0]) / 3;
+    const cy = (a[1] + b[1] + c[1]) / 3;
+    const grow = point => {
+      const dx = point[0] - cx;
+      const dy = point[1] - cy;
+      const length = Math.hypot(dx, dy) || 1;
+      return [point[0] + dx / length * 0.7, point[1] + dy / length * 0.7];
+    };
+    const [ga, gb, gc] = [grow(a), grow(b), grow(c)];
+
     ctx.save();
-    ctx.globalAlpha = alpha;
     ctx.beginPath();
-    ctx.ellipse(
-      region.x + region.w / 2 + dx,
-      region.y + region.h / 2 + dy,
-      region.w / 2, region.h / 2,
-      0, 0, Math.PI * 2
-    );
+    ctx.moveTo(ga[0], ga[1]);
+    ctx.lineTo(gb[0], gb[1]);
+    ctx.lineTo(gc[0], gc[1]);
+    ctx.closePath();
     ctx.clip();
-    ctx.translate(pivotX + dx, pivotY + dy);
-    ctx.rotate(angle);
-    ctx.translate(-pivotX, -pivotY);
-    ctx.drawImage(base, 0, 0, CFG.viewW, CFG.viewH);
+    // src三角形の直角を dst へ写すアフィン変換
+    // src点: (sx[0],sy[0]) (sx[1],sy[0]) (sx[0],sy[1])
+    const m00 = (b[0] - a[0]) / (sx[1] - sx[0]);
+    const m01 = (b[1] - a[1]) / (sx[1] - sx[0]);
+    const m10 = (c[0] - a[0]) / (sy[1] - sy[0]);
+    const m11 = (c[1] - a[1]) / (sy[1] - sy[0]);
+    ctx.transform(
+      m00, m01, m10, m11,
+      a[0] - m00 * sx[0] - m10 * sy[0],
+      a[1] - m01 * sx[0] - m11 * sy[0]
+    );
+    ctx.drawImage(image, 0, 0);
     ctx.restore();
+  }
+
+  // 1パーツをメッシュ変形して描く
+  // warp(x, y, part) が頂点の移動量 [dx, dy] を返す
+  function drawPartMesh(part, warp, alpha = 1, srcAx = null, srcAy = null) {
+    const cols = Math.max(1, Math.min(6, Math.round(part.w / 34)));
+    const rows = Math.max(1, Math.min(8, Math.round(part.h / 34)));
+    const ax = srcAx ?? part.ax;
+    const ay = srcAy ?? part.ay;
+
+    // 頂点グリッド（変形後の座標）を先に計算
+    const grid = [];
+    for (let row = 0; row <= rows; row++) {
+      grid.push([]);
+      for (let col = 0; col <= cols; col++) {
+        const x = part.x + part.w * col / cols;
+        const y = part.y + part.h * row / rows;
+        const [dx, dy] = warp(x, y, part);
+        // スタジオ側で付けた回転・拡縮も反映する
+        let px = x + dx;
+        let py = y + dy;
+        if (part.rotation || (part.scaleX ?? 1) !== 1 || (part.scaleY ?? 1) !== 1) {
+          const cx = part.x + part.w / 2;
+          const cy = part.y + part.h / 2;
+          const rx = (px - cx) * (part.scaleX ?? 1);
+          const ry = (py - cy) * (part.scaleY ?? 1);
+          const cos = Math.cos(part.rotation || 0);
+          const sin = Math.sin(part.rotation || 0);
+          px = cx + rx * cos - ry * sin;
+          py = cy + rx * sin + ry * cos;
+        }
+        grid[row].push([px, py]);
+      }
+    }
+
+    ctx.save();
+    ctx.globalAlpha = alpha * (part.opacity ?? 1);
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        // パーツの縁では少し内側を参照し、隣のパーツ絵が
+        // 継ぎ目からはみ出さないようにする
+        const inset = 2;
+        const sx0 = ax + part.w * CFG.atlasScale * col / cols
+          + (col === 0 ? inset : 0);
+        const sx1 = ax + part.w * CFG.atlasScale * (col + 1) / cols
+          - (col === cols - 1 ? inset : 0);
+        const sy0 = ay + part.h * CFG.atlasScale * row / rows
+          + (row === 0 ? inset : 0);
+        const sy1 = ay + part.h * CFG.atlasScale * (row + 1) / rows
+          - (row === rows - 1 ? inset : 0);
+        const tl = grid[row][col];
+        const tr = grid[row][col + 1];
+        const bl = grid[row + 1][col];
+        const br = grid[row + 1][col + 1];
+        // 左上・右上・左下 の三角形
+        drawTriangle([sx0, sx1], [sy0, sy1], [tl, tr, bl]);
+        // 右下・左下・右上 の三角形（srcの向きを合わせる）
+        drawTriangle(
+          [sx1, sx0], [sy1, sy0], [br, bl, tr]
+        );
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- 大きなイラスト用（1枚絵メッシュ変形） ----------
+  // 画像全体を格子に割って変形するので二重像が出ない。
+  // 動きは小さめにして、平らな絵でも違和感が出ないようにする。
+  function drawHqCharacter(now) {
+    const unit = CFG.viewH / 768;
+    const warp = (x, y) => {
+      let dx = 0, dy = 0;
+      const upper = smoothstep(CFG.waistY + 120 * unit, CFG.neckY, y);
+      dy -= param.breath * 2.0 * unit * upper;
+      const headWeight = smoothstep(
+        CFG.neckY + 55 * unit, CFG.neckY - 35 * unit, y);
+      if (headWeight > 0) {
+        const angle = param.angleZ * headWeight;
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        const rx = x - CFG.centerX, ry = y - CFG.neckY;
+        dx += rx * cos - ry * sin - rx;
+        dy += rx * sin + ry * cos - ry;
+        dx += param.eyeBallX * 1.6 * unit * headWeight;
+        dy += param.eyeBallY * 0.8 * unit * headWeight;
+      }
+      // 髪の遅れ（髪の範囲の下ほど流れる）
+      if (CFG.hair) {
+        const hx = (x - CFG.hair.x) / CFG.hair.w;
+        const hy = (y - CFG.hair.y) / CFG.hair.h;
+        if (hx > -0.2 && hx < 1.2 && hy > -0.2 && hy < 1.2) {
+          const falloff = Math.max(0,
+            1 - Math.abs(hx - 0.5) * 1.4)
+            * Math.max(0, 1 - Math.abs(hy - 0.45) * 1.1);
+          dx += param.hairSway * (y - CFG.headTopY)
+            * Math.max(0, hy) * falloff;
+        }
+      }
+      // 耳のぴくぴく（花火だけ、耳の範囲をなめらかに）
+      if (CFG.motion.earTwitch && CFG.ears?.length) {
+        CFG.ears.forEach((ear, index) => {
+          const cx = ear.x + ear.w / 2, cy = ear.y + ear.h / 2;
+          const dist = Math.hypot(
+            (x - cx) / (ear.w / 2), (y - cy) / (ear.h / 2));
+          const weight = Math.max(0, 1 - dist) ** 2;
+          if (weight <= 0) return;
+          let amount = reduced ? 0
+            : Math.sin(now / 1000 * 1.4 + index * 2)
+              * CFG.motion.earSway;
+          const sideName = index === 0 ? "ears-r" : "ears-l";
+          if (sideName === earTwitch.side && now < earTwitch.until) {
+            amount += Math.sin(
+              (earTwitch.until - now) / 260 * Math.PI) * 0.05;
+          }
+          const tip = Math.max(0, (ear.y + ear.h - y) / ear.h);
+          dx += amount * (ear.y + ear.h - y) * tip * weight
+            * (index === 0 ? -1 : 1);
+        });
+      }
+      return [dx, dy];
+    };
+
+    const cols = 18, rows = 26;
+    const grid = [];
+    for (let row = 0; row <= rows; row++) {
+      grid.push([]);
+      for (let col = 0; col <= cols; col++) {
+        const x = CFG.viewW * col / cols;
+        const y = CFG.viewH * row / rows;
+        const [dx, dy] = warp(x, y);
+        grid[row].push([x + dx, y + dy]);
+      }
+    }
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const sx0 = CFG.viewW * col / cols;
+        const sx1 = CFG.viewW * (col + 1) / cols;
+        const sy0 = CFG.viewH * row / rows;
+        const sy1 = CFG.viewH * (row + 1) / rows;
+        drawTriangle([sx0, sx1], [sy0, sy1],
+          [grid[row][col], grid[row][col + 1], grid[row + 1][col]]);
+        drawTriangle([sx1, sx0], [sy1, sy0],
+          [grid[row + 1][col + 1], grid[row + 1][col],
+           grid[row][col + 1]]);
+      }
+    }
+
+    // 頭の動きに合わせたパッチ描画の共通変換
+    const headDx = param.eyeBallX * 1.6 * unit;
+    const headDy = -param.breath * 2.0 * unit;
+    function withHeadTransform(draw) {
+      ctx.save();
+      ctx.translate(CFG.centerX + headDx, CFG.neckY + headDy);
+      ctx.rotate(param.angleZ);
+      ctx.translate(-CFG.centerX, -CFG.neckY);
+      draw();
+      ctx.restore();
+    }
+
+    // まばたき：縁をぼかした肌色パッチ＋まつ毛ライン
+    const blink = 1 - param.eyeOpen;
+    if (blink > 0.02 && CFG.eyes?.length) {
+      withHeadTransform(() => {
+        for (const eye of CFG.eyes) {
+          ctx.save();
+          ctx.globalAlpha = blink;
+          const grad = ctx.createRadialGradient(
+            eye.x, eye.y, eye.h * 0.2, eye.x, eye.y, eye.w * 0.62);
+          grad.addColorStop(0, CFG.skin);
+          grad.addColorStop(0.75, CFG.skin);
+          grad.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(eye.x, eye.y, eye.w * 0.62, eye.h * 0.72,
+            0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(70,40,45,.85)";
+          ctx.lineWidth = Math.max(3, eye.h * 0.07);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(eye.x - eye.w * 0.42, eye.y);
+          ctx.quadraticCurveTo(eye.x, eye.y + eye.h * 0.22,
+            eye.x + eye.w * 0.42, eye.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+    }
+
+    // 口：普段は閉じ口パッチ、話すときだけ元の口が見える
+    if (CFG.mouth && param.mouthForm < 0.98) {
+      const m = CFG.mouth;
+      withHeadTransform(() => {
+        ctx.save();
+        ctx.globalAlpha = 1 - param.mouthForm;
+        const grad = ctx.createRadialGradient(
+          m.x, m.y, m.h * 0.25, m.x, m.y, m.w * 0.78);
+        grad.addColorStop(0, CFG.skin);
+        grad.addColorStop(0.72, CFG.skin);
+        grad.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(m.x, m.y, m.w * 0.78, m.h * 0.85,
+          0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(214,130,145,.95)";
+        ctx.lineWidth = Math.max(3, m.h * 0.07);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        if (CFG.smile) {
+          ctx.moveTo(m.x - m.w * 0.34, m.y - m.h * 0.08);
+          ctx.quadraticCurveTo(m.x, m.y + m.h * 0.22,
+            m.x + m.w * 0.34, m.y - m.h * 0.08);
+        } else {
+          ctx.moveTo(m.x - m.w * 0.36, m.y);
+          ctx.lineTo(m.x + m.w * 0.36, m.y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+  }
+
+  // ---------- 変形フィールド（デフォーマ） ----------
+  // 全パーツ共通の変形を1つの関数にまとめ、
+  // パーツ同士の境目がずれないようにする
+  function makeWarp(now) {
+    const t = now / 1000;
+    const { centerX, neckY, waistY, headTopY } = CFG;
+    const breath = param.breath;
+    const headAngle = param.angleZ;
+
+    return (x, y, part) => {
+      const name = part.name;
+      let dx = 0;
+      let dy = 0;
+
+      // 呼吸：腰から上ほど持ち上がり、胸まわりが少し広がる
+      const upper = smoothstep(waistY + 120, neckY, y);
+      dy -= breath * 2.2 * upper;
+      const chest = smoothstep(waistY, neckY + 60, y)
+        * (1 - smoothstep(neckY + 60, neckY - 20, y));
+      dx += (x - centerX) * breath * 0.016 * chest;
+
+      // 首かしげ：首を軸に回転。重みは首まわりで
+      // なめらかに変わるので、あごと首の間に隙間が出ない
+      const headWeight = smoothstep(neckY + 55, neckY - 35, y);
+      if (headWeight > 0) {
+        const angle = headAngle * headWeight;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const rx = x - centerX;
+        const ry = y - neckY;
+        dx += rx * cos - ry * sin - rx;
+        dy += rx * sin + ry * cos - ry;
+        // 視線方向へ頭全体が少し寄る（顔の中心ほど大きく＝奥行き感）
+        const centerFalloff =
+          1 - Math.min(1, Math.abs(x - centerX) / 95);
+        dx += param.eyeBallX * (0.7 + 1.5 * centerFalloff) * headWeight;
+        dy += param.eyeBallY * 0.8 * headWeight;
+      }
+
+      // 髪の曲げ：根元は頭と一緒、毛先ほど遅れて大きく揺れる
+      if (name.includes("hair")) {
+        const lag = name !== "back hair"
+          ? param.hairSway : param.backHairSway;
+        const tip = clamp01((y - headTopY) / 150);
+        dx += lag * (y - headTopY) * tip;
+        if (!reduced) {
+          dx += Math.sin(t * 1.25 - y * 0.022) * 0.55 * tip * tip;
+        }
+      }
+
+      // 袖：肩を軸に、袖口ほど揺れる
+      if (name === "handwear-r" || name === "handwear-l") {
+        const swayAngle = reduced ? 0
+          : Math.sin(t * 0.9 + (name.endsWith("-r") ? 0 : 1.4)) * 0.016
+            + param.bodySway * 0.8;
+        const hang = clamp01((y - part.y - 10) / part.h);
+        dx += swayAngle * (y - part.y - 10) * hang;
+      }
+
+      // スカート等の裾：下ほど小さく揺れる
+      if (name === "bottomwear" && !reduced) {
+        const hem = clamp01((y - part.y) / part.h);
+        dx += Math.sin(t * 0.85 + 0.6) * 1.3 * hem * hem;
+      }
+
+      // 耳（花火だけ）：付け根を軸に、耳先ほど動く
+      if (name.startsWith("ears") && CFG.motion.earSway > 0) {
+        let earAngle = reduced ? 0
+          : Math.sin(t * 1.4 + (name.endsWith("-r") ? 0 : 2))
+            * CFG.motion.earSway;
+        if ((name === earTwitch.side || name === "ears")
+            && now < earTwitch.until) {
+          earAngle += Math.sin(
+            (earTwitch.until - now) / 260 * Math.PI
+          ) * 0.09;
+        }
+        const baseY = part.y + part.h;
+        const tipWeight = clamp01((baseY - y) / part.h);
+        dx += earAngle * (baseY - y) * tipWeight
+          * (name.endsWith("-r") ? -1 : 1);
+        dy -= Math.abs(earAngle) * (baseY - y) * tipWeight * 0.4;
+      }
+
+      // 尻尾（花火）：付け根から先へ波が伝わる
+      if (name === "tail" && CFG.motion.tail && !reduced) {
+        const along = clamp01((x - part.x) / part.w);
+        const wave = Math.sin(t * 1.15 - along * 2.4) * 5
+          + Math.sin(t * 2.3 + 0.8 - along * 3.5) * 2;
+        dy += wave * along * along;
+        dx += Math.cos(t * 1.15 - along * 2.4) * 2.2 * along;
+      }
+
+      // 眉：話し中は少し上がり、考え中は少し寄る
+      if (name.startsWith("eyebrow")) {
+        dy += state === "speaking" ? -0.8
+          : state === "thinking" ? 0.5 : 0;
+      }
+
+      // 虹彩：白目の中で視線方向へ
+      if (name.startsWith("irides")) {
+        dx += param.eyeBallX * 1.9;
+        dy += param.eyeBallY * 1.1;
+      }
+
+      // まばたき：目の中心へ向けて縦に潰れる（まつ毛も一緒に残る）
+      if (
+        name.startsWith("eyelash") || name.startsWith("eyewhite")
+        || name.startsWith("irides")
+      ) {
+        const eyeCenterY = part.y + part.h / 2;
+        dy += (eyeCenterY - y) * (1 - param.eyeOpen) * 0.92;
+      }
+
+      // 口：上唇を固定して下側だけ少し開く
+      if (name === "mouth") {
+        dy += Math.max(0, y - (part.y + 2)) * param.mouthOpen * 0.34;
+      }
+
+      return [dx, dy];
+    };
   }
 
   function frame(now) {
     requestAnimationFrame(frame);
+
+    // VRM表示中は隠す
     const vrmMode = img.style.display === "none";
     canvas.style.display = vrmMode ? "none" : "";
     if (vrmMode || document.hidden) return;
 
     const t = now / 1000;
+
+    // 呼吸：吸うのは短く、吐くのは長く（自然なリズム）
     const breathPhase = (t % 4.4) / 4.4;
-    const breath = reduced ? 0 :
+    param.breath = reduced ? 0 :
       breathPhase < 0.38
         ? Math.sin(breathPhase / 0.38 * Math.PI / 2)
         : Math.cos((breathPhase - 0.38) / 0.62 * Math.PI / 2);
-    const sway = reduced ? 0 :
-      Math.sin(t * 0.42) * 0.004 + Math.sin(t * 0.17 + 1.3) * 0.003;
+    // 体重移動のようなゆっくりした揺れ（2つの周期の合成）
+    param.bodySway = reduced ? 0 :
+      Math.sin(t * 0.42) * 0.005 + Math.sin(t * 0.17 + 1.3) * 0.004;
 
+    // 視線：考え中は斜め上、待機中はときどきさまよう
     if (!reduced && now >= wander.nextAt) {
       wander.x = (Math.random() - 0.5) * 0.9 * CFG.motion.wander;
       wander.y = (Math.random() - 0.5) * 0.5 * CFG.motion.wander;
       wander.nextAt = now + 2200 + Math.random() * 2600;
     }
     if (!reduced && now >= tilt.nextAt) {
-      tilt.target = (Math.random() - 0.5) * 0.04 * CFG.motion.tilt;
+      tilt.target = (Math.random() - 0.5) * 0.045 * CFG.motion.tilt;
       tilt.nextAt = now + 5000 + Math.random() * 6000;
     }
     tilt.angle += (tilt.target - tilt.angle) * 0.02;
     if (CFG.motion.earTwitch && !reduced && now >= earTwitch.nextAt) {
-      earTwitch.side = Math.random() < 0.5 ? 0 : 1;
+      earTwitch.side = Math.random() < 0.5 ? "ears-r" : "ears-l";
       earTwitch.until = now + 260;
       earTwitch.nextAt = now + 3500 + Math.random() * 6000;
     }
-
     const pointerActive = now - lastPointerAt < 5000;
     const gazeTargetX = state === "thinking" ? -0.65
       : pointerActive ? pointer.x : wander.x;
     const gazeTargetY = state === "thinking" ? -0.55
       : pointerActive ? pointer.y : wander.y;
-    gaze.x += (gazeTargetX - gaze.x) * 0.09;
-    gaze.y += (gazeTargetY - gaze.y) * 0.09;
+    // 視線は少し速く、頭は遅れてついていく
+    param.eyeBallX += (gazeTargetX - param.eyeBallX) * 0.09;
+    param.eyeBallY += (gazeTargetY - param.eyeBallY) * 0.09;
 
-    lean += ((state === "speaking" ? 1 : 0) - lean) * 0.05;
+    param.lean += ((state === "speaking" ? 1 : 0) - param.lean) * 0.05;
     keyboardLift += (keyboardTarget - keyboardLift) * 0.12;
+
+    // 跳ねのばね
     bounceVelocity += (-bounce * 0.18 - bounceVelocity * 0.12);
     bounce += bounceVelocity;
 
-    const headAngle = sway * 1.6 + gaze.x * 0.014 + tilt.angle
-      + (state === "thinking" ? 0.03 : 0)
-      + (state === "speaking" && !reduced ? Math.sin(t * 2.2) * 0.007 : 0);
-    hair.velocity += ((headAngle * 1.7 - hair.angle) * 0.045
+    // 首かしげと髪の遅れ
+    param.angleZ = param.bodySway * 1.6 + param.eyeBallX * 0.016
+      + tilt.angle
+      + (state === "thinking" ? 0.035 : 0)
+      + (state === "speaking" && !reduced
+        ? Math.sin(t * 2.2) * 0.008
+        : 0);
+    hair.velocity += ((param.angleZ * 1.8 - hair.angle) * 0.045
       - hair.velocity * 0.10);
     hair.angle += hair.velocity;
+    backHair.velocity += ((param.angleZ * 2.4 - backHair.angle) * 0.03
+      - backHair.velocity * 0.08);
+    backHair.angle += backHair.velocity;
+    // 髪の曲げ量＝頭との角度差（遅れ分だけ毛先が流れる）
+    param.hairSway = hair.angle - param.angleZ;
+    param.backHairSway = backHair.angle - param.angleZ;
 
+    // まばたきの進行
     let blink = 0;
-    if (!reduced && blinkStart < 0 && now >= nextBlink) blinkStart = now;
+    if (!reduced && blinkStart < 0 && now >= nextBlink) {
+      blinkStart = now;
+    }
     if (blinkStart >= 0) {
-      const p = (now - blinkStart) / 220;
+      const p = (now - blinkStart) / 220; // 220msで閉じて開く
       if (p >= 1) {
         blinkStart = -1;
         if (!blinkQueued && Math.random() < 0.18) {
           blinkQueued = true;
-          nextBlink = now + 240;
+          nextBlink = now + 240; // 二重まばたき
         } else {
           blinkQueued = false;
           nextBlink = now + 2400 + Math.random() * 2800;
@@ -295,129 +1136,57 @@ export async function initPartsPlayer() {
         blink = Math.sin(p * Math.PI);
       }
     }
+    param.eyeOpen = 1 - blink;
 
-    const scale = Math.min(canvas.width / CFG.viewW,
-      canvas.height / CFG.viewH) * CFG.displayScale * (1 + lean * 0.02);
-    const offsetX = (canvas.width - CFG.viewW * scale) / 2
+    // 口：普段は閉じ口、話すときだけ開き口へ
+    const mouthTarget =
+      (speaking || state === "speaking") && !reduced
+        ? 0.5 + 0.5 * Math.sin(t * 10)
+        : 0;
+    param.mouthOpen += (mouthTarget - param.mouthOpen) * 0.35;
+    const formTarget = (speaking || state === "speaking") ? 1 : 0;
+    param.mouthForm += (formTarget - param.mouthForm) * 0.18;
+
+    // 描画範囲（上半身・右寄せの構図）
+    const scale =
+      Math.min(canvas.width / CFG.viewW, canvas.height / CFG.viewH)
+      * CFG.displayScale
+      * (1 + param.lean * 0.025);
+    const offsetX =
+      (canvas.width - CFG.viewW * scale) / 2
       + canvas.width * CFG.displayX;
-    const offsetY = canvas.height - CFG.bottomY * scale
-      - keyboardLift * (canvas.height / innerHeight);
+    const offsetY =
+      canvas.height - CFG.bottomY * scale
+      - keyboardLift * (canvas.height / window.innerHeight);
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
     ctx.translate(offsetX, offsetY);
     ctx.scale(scale, scale);
+    // 全体の揺れ（足元を軸に）＋跳ね
     ctx.translate(CFG.centerX, CFG.feetY + bounce);
-    ctx.rotate(sway);
+    ctx.rotate(param.bodySway);
     ctx.translate(-CFG.centerX, -CFG.feetY);
 
-    // 体（呼吸で少し上下）
-    ctx.save();
-    ctx.translate(0, breath * 3);
-    ctx.drawImage(base, 0, 0, CFG.viewW, CFG.viewH);
-    ctx.restore();
-
-    const headDx = gaze.x * 5;
-    const headDy = breath * 4.5;
-
-    // 耳（花火だけぴくぴく）
-    CFG.ears.forEach((ear, index) => {
-      let angle = headAngle;
-      if (index === earTwitch.side && now < earTwitch.until) {
-        angle += Math.sin((earTwitch.until - now) / 260 * Math.PI) * 0.05;
-      }
-      drawRegion(ear, headDx, headDy, angle, CFG.centerX, CFG.neckY);
-    });
-
-    // 頭
-    drawRegion(CFG.head, headDx, headDy, headAngle,
-      CFG.centerX, CFG.neckY);
-    // 前髪（遅れて揺れる）
-    drawRegion(CFG.hair, headDx, headDy, headAngle + hair.angle,
-      CFG.centerX, CFG.neckY, 0.96);
-
-    // 目：視線方向へ少しずらす
-    for (const eye of CFG.eyes) {
-      const region = {
-        x: eye.x - eye.w / 2, y: eye.y - eye.h / 2,
-        w: eye.w, h: eye.h
-      };
-      drawRegion(region,
-        headDx + gaze.x * 4, headDy + gaze.y * 2.5,
-        headAngle, CFG.centerX, CFG.neckY);
-    }
-
-    // まばたき：肌色パッチ＋まつ毛ライン
-    if (blink > 0.02) {
-      for (const eye of CFG.eyes) {
-        ctx.save();
-        ctx.globalAlpha = blink;
-        ctx.translate(CFG.centerX + headDx, CFG.neckY + headDy);
-        ctx.rotate(headAngle);
-        ctx.translate(-CFG.centerX, -CFG.neckY);
-        const eyeGrad = ctx.createRadialGradient(
-          eye.x, eye.y, eye.h * 0.2,
-          eye.x, eye.y, eye.w * 0.62
-        );
-        eyeGrad.addColorStop(0, CFG.skin);
-        eyeGrad.addColorStop(0.75, CFG.skin);
-        eyeGrad.addColorStop(1, "rgba(255,255,255,0)");
-        ctx.fillStyle = eyeGrad;
-        ctx.beginPath();
-        ctx.ellipse(eye.x, eye.y, eye.w * 0.62, eye.h * 0.72,
-          0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(70,40,45,.85)";
-        ctx.lineWidth = Math.max(3, eye.h * 0.07);
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(eye.x - eye.w * 0.42, eye.y);
-        ctx.quadraticCurveTo(eye.x, eye.y + eye.h * 0.22,
-          eye.x + eye.w * 0.42, eye.y);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // 口：普段は閉じ口、話すときだけ元の口
-    const mouthTarget = (speaking || state === "speaking") ? 1 : 0;
-    mouthAmount += (mouthTarget - mouthAmount) * 0.3;
-    const openTarget = mouthTarget && !reduced
-      ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
-    mouthOpen += (openTarget - mouthOpen) * 0.35;
-    const m = CFG.mouth;
-    if (mouthAmount < 0.98) {
-      ctx.save();
-      ctx.globalAlpha = 1 - mouthAmount;
-      ctx.translate(CFG.centerX + headDx, CFG.neckY + headDy);
-      ctx.rotate(headAngle);
-      ctx.translate(-CFG.centerX, -CFG.neckY);
-      const mouthGrad = ctx.createRadialGradient(
-        m.x, m.y, m.h * 0.25,
-        m.x, m.y, m.w * 0.78
-      );
-      mouthGrad.addColorStop(0, CFG.skin);
-      mouthGrad.addColorStop(0.72, CFG.skin);
-      mouthGrad.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = mouthGrad;
-      ctx.beginPath();
-      ctx.ellipse(m.x, m.y, m.w * 0.78, m.h * 0.85,
-        0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(196,112,122,.95)";
-      ctx.lineWidth = Math.max(3, m.h * 0.07);
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      if (characterName === "maru") {
-        ctx.moveTo(m.x - m.w * 0.34, m.y - m.h * 0.08);
-        ctx.quadraticCurveTo(m.x, m.y + m.h * 0.22,
-          m.x + m.w * 0.34, m.y - m.h * 0.08);
-      } else {
-        ctx.moveTo(m.x - m.w * 0.36, m.y);
-        ctx.lineTo(m.x + m.w * 0.36, m.y);
-      }
-      ctx.stroke();
+    if (CFG.type === "hq") {
+      drawHqCharacter(now);
       ctx.restore();
+      return;
+    }
+    const warp = makeWarp(now);
+    for (const part of DRAW_ORDER) {
+      if (part.name === "mouth" && CFG.closedMouth) {
+        // 閉じ口と開き口をクロスフェード
+        drawPartMesh(
+          part, warp, 1 - param.mouthForm,
+          CFG.closedMouth[0], CFG.closedMouth[1]
+        );
+        if (param.mouthForm > 0.01) {
+          drawPartMesh(part, warp, param.mouthForm);
+        }
+      } else {
+        drawPartMesh(part, warp);
+      }
     }
 
     ctx.restore();
@@ -425,3 +1194,6 @@ export async function initPartsPlayer() {
 
   requestAnimationFrame(frame);
 }
+
+// テスト・確認用（通常の再生では使わない）
+export { buildCustomCharacter, canonicalPartName };
