@@ -10,19 +10,23 @@ const ATLAS_SCALE = 2; // 画像は2倍解像度で用意してある
 
 const CHARACTERS = {
   es: {
-    atlas: "es_parts_2x.png?v=0001",
+    atlas: "es_parts_2x.png?v=1019",
     viewW: 344, viewH: 768,
     centerX: 179, neckY: 125, feetY: 753, headTopY: 20,
     displayScale: 1.45, displayX: 0.05, bottomY: 440,
     closedMouth: [400, 0],
+    // エス: 落ち着いた動き（耳は動かさない）
+    motion: { earTwitch: false, earSway: 0, tilt: 0.5, wander: 0.6, tail: false },
     parts: [{"name": "back hair", "x": 112, "y": 0, "w": 121, "h": 155, "ax": 1082, "ay": 0}, {"name": "footwear", "x": 61, "y": 598, "w": 217, "h": 155, "ax": 1328, "ay": 0}, {"name": "legwear", "x": 94, "y": 331, "w": 162, "h": 277, "ax": 530, "ay": 0}, {"name": "handwear-r", "x": 20, "y": 127, "w": 110, "h": 277, "ax": 858, "ay": 0}, {"name": "neck", "x": 158, "y": 77, "w": 40, "h": 50, "ax": 138, "ay": 596}, {"name": "handwear-l", "x": 221, "y": 129, "w": 103, "h": 289, "ax": 320, "ay": 0}, {"name": "topwear", "x": 96, "y": 106, "w": 158, "h": 296, "ax": 0, "ay": 0}, {"name": "neckwear", "x": 150, "y": 113, "w": 61, "h": 50, "ax": 222, "ay": 596}, {"name": "ears-r", "x": 128, "y": 66, "w": 22, "h": 26, "ax": 380, "ay": 596}, {"name": "ears-l", "x": 193, "y": 48, "w": 14, "h": 28, "ax": 348, "ay": 596}, {"name": "face", "x": 131, "y": 36, "w": 67, "h": 70, "ax": 0, "ay": 596}, {"name": "eyelash-r", "x": 139, "y": 66, "w": 21, "h": 12, "ax": 504, "ay": 596}, {"name": "mouth", "x": 163, "y": 84, "w": 19, "h": 12, "ax": 550, "ay": 596}, {"name": "nose", "x": 164, "y": 72, "w": 11, "h": 13, "ax": 428, "ay": 596}, {"name": "eyebrow-r", "x": 137, "y": 62, "w": 21, "h": 4, "ax": 768, "ay": 596}, {"name": "eyelash-l", "x": 171, "y": 55, "w": 23, "h": 13, "ax": 454, "ay": 596}, {"name": "eyebrow-l", "x": 168, "y": 51, "w": 22, "h": 11, "ax": 592, "ay": 596}, {"name": "eyewhite-r", "x": 142, "y": 68, "w": 17, "h": 9, "ax": 682, "ay": 596}, {"name": "eyewhite-l", "x": 173, "y": 57, "w": 19, "h": 11, "ax": 640, "ay": 596}, {"name": "irides-r", "x": 147, "y": 68, "w": 10, "h": 8, "ax": 744, "ay": 596}, {"name": "irides-l", "x": 177, "y": 58, "w": 10, "h": 9, "ax": 720, "ay": 596}, {"name": "front hair", "x": 113, "y": 2, "w": 96, "h": 144, "ax": 1766, "ay": 0}]
   },
   maru: {
-    atlas: "maru_parts_2x.png?v=0957",
+    atlas: "maru_parts_2x.png?v=1019",
     viewW: 410, viewH: 768,
     centerX: 195, neckY: 165, feetY: 754, headTopY: 30,
     displayScale: 1.35, displayX: 0.075, bottomY: 450,
     closedMouth: [264, 0],
+    // 花火: 猫らしく耳・尻尾が動く
+    motion: { earTwitch: true, earSway: 0.012, tilt: 1, wander: 1, tail: true },
     parts: [{"name": "tail", "x": 180, "y": 209, "w": 218, "h": 280, "ax": 268, "ay": 0}, {"name": "back hair", "x": 108, "y": 13, "w": 175, "h": 173, "ax": 270, "ay": 606}, {"name": "legwear", "x": 128, "y": 370, "w": 132, "h": 301, "ax": 0, "ay": 0}, {"name": "footwear", "x": 127, "y": 657, "w": 139, "h": 97, "ax": 1422, "ay": 606}, {"name": "handwear-r", "x": 14, "y": 178, "w": 150, "h": 269, "ax": 1660, "ay": 0}, {"name": "neck", "x": 181, "y": 114, "w": 28, "h": 53, "ax": 1952, "ay": 606}, {"name": "handwear-l", "x": 231, "y": 177, "w": 143, "h": 270, "ax": 1370, "ay": 0}, {"name": "bottomwear", "x": 30, "y": 286, "w": 329, "h": 276, "ax": 708, "ay": 0}, {"name": "topwear", "x": 131, "y": 159, "w": 133, "h": 184, "ax": 0, "ay": 606}, {"name": "eyebrow-l", "x": 207, "y": 94, "w": 22, "h": 4, "ax": 410, "ay": 978}, {"name": "eyebrow-r", "x": 162, "y": 92, "w": 22, "h": 5, "ax": 362, "ay": 978}, {"name": "face", "x": 151, "y": 50, "w": 90, "h": 103, "ax": 1238, "ay": 606}, {"name": "nose", "x": 194, "y": 123, "w": 5, "h": 6, "ax": 348, "ay": 978}, {"name": "mouth", "x": 187, "y": 130, "w": 20, "h": 15, "ax": 304, "ay": 978}, {"name": "eyewhite-r", "x": 163, "y": 105, "w": 23, "h": 17, "ax": 180, "ay": 978}, {"name": "eyewhite-l", "x": 208, "y": 105, "w": 23, "h": 18, "ax": 130, "ay": 978}, {"name": "irides-r", "x": 167, "y": 106, "w": 17, "h": 16, "ax": 230, "ay": 978}, {"name": "irides-l", "x": 210, "y": 106, "w": 16, "h": 16, "ax": 268, "ay": 978}, {"name": "eyelash-l", "x": 205, "y": 102, "w": 31, "h": 22, "ax": 0, "ay": 978}, {"name": "eyelash-r", "x": 157, "y": 102, "w": 30, "h": 22, "ax": 66, "ay": 978}, {"name": "ears-l", "x": 211, "y": 14, "w": 60, "h": 56, "ax": 1828, "ay": 606}, {"name": "ears-r", "x": 122, "y": 14, "w": 60, "h": 57, "ax": 1704, "ay": 606}, {"name": "front hair", "x": 126, "y": 30, "w": 136, "h": 142, "ax": 624, "ay": 606}, {"name": "headwear", "x": 111, "y": 49, "w": 167, "h": 110, "ax": 900, "ay": 606}]
   }
 };
@@ -86,7 +90,7 @@ export async function initPartsPlayer() {
   const otherName = characterName === "maru" ? "es" : "maru";
   const otherLabel =
     localStorage.getItem(`inochiCharacterName_${otherName}`)
-    || (otherName === "maru" ? "マル" : "エス");
+    || (otherName === "maru" ? "花火" : "エス");
   switchButton.textContent = `${otherLabel}に切替`;
   switchButton.style.cssText =
     "position:fixed;right:12px;top:120px;z-index:40;" +
@@ -117,7 +121,7 @@ export async function initPartsPlayer() {
   // キャラ名に合わせて入力欄などの表示を変える
   const charLabel =
     localStorage.getItem(`inochiCharacterName_${characterName}`)
-    || (characterName === "maru" ? "マル" : "エス");
+    || (characterName === "maru" ? "花火" : "エス");
   const inputElement = document.getElementById("input");
   if (inputElement) {
     inputElement.placeholder = `${charLabel}に話しかけてね…`;
@@ -242,16 +246,16 @@ export async function initPartsPlayer() {
 
     // 視線：考え中は斜め上、待機中はときどきさまよう
     if (!reduced && now >= wander.nextAt) {
-      wander.x = (Math.random() - 0.5) * 0.9;
-      wander.y = (Math.random() - 0.5) * 0.5;
+      wander.x = (Math.random() - 0.5) * 0.9 * CFG.motion.wander;
+      wander.y = (Math.random() - 0.5) * 0.5 * CFG.motion.wander;
       wander.nextAt = now + 2200 + Math.random() * 2600;
     }
     if (!reduced && now >= tilt.nextAt) {
-      tilt.target = (Math.random() - 0.5) * 0.045;
+      tilt.target = (Math.random() - 0.5) * 0.045 * CFG.motion.tilt;
       tilt.nextAt = now + 5000 + Math.random() * 6000;
     }
     tilt.angle += (tilt.target - tilt.angle) * 0.02;
-    if (!reduced && now >= earTwitch.nextAt) {
+    if (CFG.motion.earTwitch && !reduced && now >= earTwitch.nextAt) {
       earTwitch.side = Math.random() < 0.5 ? "ears-r" : "ears-l";
       earTwitch.until = now + 260;
       earTwitch.nextAt = now + 3500 + Math.random() * 6000;
@@ -384,7 +388,7 @@ export async function initPartsPlayer() {
         dy = breath * 1.05;
         dx = gaze.x * 0.7;
       }
-      if (name === "tail") {
+      if (name === "tail" && CFG.motion.tail) {
         angle = Math.sin(t * 1.1) * 0.03 + Math.sin(t * 2.3 + 0.8) * 0.012;
         pivotX = part.x + 12;
         pivotY = part.y + 50;
@@ -393,8 +397,8 @@ export async function initPartsPlayer() {
       if (name === "bottomwear") {
         dy = breath * 0.8;
       }
-      if (name.startsWith("ears-")) {
-        angle += Math.sin(t * 1.4 + (name.endsWith("-r") ? 0 : 2)) * 0.012;
+      if (name.startsWith("ears-") && CFG.motion.earSway > 0) {
+        angle += Math.sin(t * 1.4 + (name.endsWith("-r") ? 0 : 2)) * CFG.motion.earSway;
         if (name === earTwitch.side && now < earTwitch.until) {
           angle += Math.sin((earTwitch.until - now) / 260 * Math.PI) * 0.06;
         }
