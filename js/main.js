@@ -650,14 +650,18 @@ import("./blink.js?v=2160")
     console.warn("瞬きを読み込めませんでした:", error);
   });
 
-import("./parts-player.js?v=0035")
+import("./parts-player.js?v=1300")
   .then(({ initPartsPlayer }) => initPartsPlayer())
   .catch(() => {});
 
-import("./background.js?v=2242")
+import("./background.js?v=1300")
   .then(({ initBackground }) => initBackground())
   .catch(() => {});
 
 import("./ui-tweaks.js?v=0029")
   .then(({ initUiTweaks }) => initUiTweaks())
+  .catch(() => {});
+
+import("./features-all.js?v=1300")
+  .then(({ initializeFeaturesAll }) => initializeFeaturesAll())
   .catch(() => {});
