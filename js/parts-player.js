@@ -635,6 +635,15 @@ export async function initPartsPlayer() {
 
   // 状態：idle / thinking / speaking
   let state = "idle";
+  // 表情：normal / smile / sad / surprise（features-all.jsから）
+  let expression = "normal";
+  let expressionUntil = 0;
+  window.setExpression = value => {
+    expression = ["smile", "sad", "surprise"].includes(value)
+      ? value : "normal";
+    expressionUntil = performance.now() + 6000;
+  };
+
   window.setEsState = value => {
     state = ["idle", "thinking", "speaking"].includes(value)
       ? value
@@ -1137,6 +1146,16 @@ export async function initPartsPlayer() {
       }
     }
     param.eyeOpen = 1 - blink;
+    // 表情差分：笑顔は目を細め、驚きは目を見開く
+    if (performance.now() < expressionUntil) {
+      if (expression === "smile") {
+        param.eyeOpen = Math.min(param.eyeOpen, 0.18);
+      } else if (expression === "sad") {
+        param.eyeOpen = Math.min(param.eyeOpen, 0.55);
+      } else if (expression === "surprise") {
+        param.eyeOpen = 1;
+      }
+    }
 
     // 口：普段は閉じ口、話すときだけ開き口へ
     const mouthTarget =
