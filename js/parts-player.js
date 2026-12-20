@@ -314,10 +314,19 @@ export async function initPartsPlayer() {
       for (const eye of CFG.eyes) {
         ctx.save();
         ctx.globalAlpha = blink;
-        ctx.translate(headDx, headDy);
-        ctx.fillStyle = CFG.skin;
+        ctx.translate(CFG.centerX + headDx, CFG.neckY + headDy);
+        ctx.rotate(headAngle);
+        ctx.translate(-CFG.centerX, -CFG.neckY);
+        const eyeGrad = ctx.createRadialGradient(
+          eye.x, eye.y, eye.h * 0.2,
+          eye.x, eye.y, eye.w * 0.62
+        );
+        eyeGrad.addColorStop(0, CFG.skin);
+        eyeGrad.addColorStop(0.75, CFG.skin);
+        eyeGrad.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = eyeGrad;
         ctx.beginPath();
-        ctx.ellipse(eye.x, eye.y, eye.w * 0.52, eye.h * 0.55,
+        ctx.ellipse(eye.x, eye.y, eye.w * 0.62, eye.h * 0.72,
           0, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = "rgba(70,40,45,.85)";
@@ -334,7 +343,7 @@ export async function initPartsPlayer() {
 
     // 口：普段は閉じ口、話すときだけ元の口
     const mouthTarget = (speaking || state === "speaking") ? 1 : 0;
-    mouthAmount += (mouthTarget - mouthAmount) * 0.18;
+    mouthAmount += (mouthTarget - mouthAmount) * 0.3;
     const openTarget = mouthTarget && !reduced
       ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
     mouthOpen += (openTarget - mouthOpen) * 0.35;
@@ -342,10 +351,19 @@ export async function initPartsPlayer() {
     if (mouthAmount < 0.98) {
       ctx.save();
       ctx.globalAlpha = 1 - mouthAmount;
-      ctx.translate(headDx, headDy);
-      ctx.fillStyle = CFG.skin;
+      ctx.translate(CFG.centerX + headDx, CFG.neckY + headDy);
+      ctx.rotate(headAngle);
+      ctx.translate(-CFG.centerX, -CFG.neckY);
+      const mouthGrad = ctx.createRadialGradient(
+        m.x, m.y, m.h * 0.25,
+        m.x, m.y, m.w * 0.78
+      );
+      mouthGrad.addColorStop(0, CFG.skin);
+      mouthGrad.addColorStop(0.72, CFG.skin);
+      mouthGrad.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = mouthGrad;
       ctx.beginPath();
-      ctx.ellipse(m.x, m.y, m.w * 0.58, m.h * 0.62,
+      ctx.ellipse(m.x, m.y, m.w * 0.78, m.h * 0.85,
         0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "rgba(196,112,122,.95)";
