@@ -9,7 +9,7 @@ import {
   VRMUtils
 } from "@pixiv/three-vrm";
 
-import { initChat } from "./chat.js?v=1900";
+import { initChat } from "./chat.js?v=2000";
 import { initVoice } from "./voice.js";
 import { initSettings } from "./settings.js";
 import { initVRM } from "./vrm.js";
@@ -29,7 +29,7 @@ import {
 
 import { initCharacterSettings } from "./character-settings.js";
 
-import { createGeminiClient } from "./gemini.js?v=1900";
+import { createGeminiClient } from "./gemini.js?v=2000";
 
 import {
   loadMemories,
@@ -39,18 +39,22 @@ import {
   loadMemorySuggestions,
   addMemorySuggestion,
   removeMemorySuggestion
-} from "./memory.js?v=1900";
+} from "./memory.js?v=2000";
 
 import {
   loadChatHistory,
   updateHistoryPrompt,
   resetChatHistory,
   getHistoryCharacter
-} from "./history.js?v=1900";
+} from "./history.js?v=2000";
 
 import { initEsReply } from "./es-reply.js";
 import { startEsLoginGreeting } from "./greeting.js";
 import { initApp } from "./app.js";
+import { initGameUi } from "./game-ui.js?v=2000";
+
+// 育成ゲーム風UIの土台（下部メニュー等）を先に作る
+initGameUi();
 
 // =========================
 // ELEMENTS
@@ -665,18 +669,18 @@ import("./blink.js?v=2160")
     console.warn("瞬きを読み込めませんでした:", error);
   });
 
-import("./parts-player.js?v=1900")
+import("./parts-player.js?v=2000")
   .then(({ initPartsPlayer }) => initPartsPlayer())
   .catch(() => {});
 
-import("./background.js?v=1300")
+import("./background.js?v=2000")
   .then(({ initBackground }) => initBackground())
   .catch(() => {});
 
-import("./ui-tweaks.js?v=0029")
+import("./ui-tweaks.js?v=2000")
   .then(({ initUiTweaks }) => initUiTweaks())
   .catch(() => {});
 
-import("./features-all.js?v=1300")
+import("./features-all.js?v=2000")
   .then(({ initializeFeaturesAll }) => initializeFeaturesAll())
   .catch(() => {});
