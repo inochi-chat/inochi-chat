@@ -59,19 +59,37 @@ export function initializeFeaturesAll() {
     observer.observe(reply, { childList: true, characterData: true, subtree: true });
   }
 
-  // 背景読込ボタン（右側ボタン列の近くに固定）
+  // 背景読込ボタン（下部メニューへ。無ければ従来位置）
+  const gameMenu = document.getElementById("gameMenu");
   const wrap = document.createElement("div");
   wrap.id = "featuresAllChat";
-  wrap.style.cssText =
-    "position:fixed;right:12px;bottom:150px;z-index:40;" +
-    "display:flex;flex-direction:column;gap:8px;";
+  if (!gameMenu) {
+    wrap.style.cssText =
+      "position:fixed;right:12px;bottom:150px;z-index:40;" +
+      "display:flex;flex-direction:column;gap:8px;";
+  }
   const bgButton = document.createElement("button");
   bgButton.type = "button";
-  bgButton.textContent = "🖼 背景読込";
-  bgButton.style.cssText =
-    "padding:8px 12px;border-radius:999px;min-height:40px;" +
-    "border:1px solid rgba(255,170,210,.7);" +
-    "background:rgba(255,255,255,.82);color:#4a3560;font-size:13px;";
+  const setBgLabel = text => {
+    if (gameMenu) {
+      bgButton.innerHTML =
+        `<span class="game-menu-icon">🖼️</span>` +
+        `<span class="game-menu-label">${text}</span>`;
+    } else {
+      bgButton.textContent = `🖼 ${text}`;
+    }
+  };
+  setBgLabel("背景");
+  if (gameMenu) {
+    bgButton.className = "game-menu-button";
+    bgButton.dataset.menuKey = "background";
+    bgButton.setAttribute("aria-label", "背景読込（長押しで消す）");
+  } else {
+    bgButton.style.cssText =
+      "padding:8px 12px;border-radius:999px;min-height:44px;" +
+      "border:1px solid rgba(255,170,210,.7);" +
+      "background:rgba(255,255,255,.82);color:#4a3560;font-size:13px;";
+  }
   const fileInput = document.createElement("input");
   fileInput.type = "file";
   fileInput.accept = "image/*";
@@ -104,13 +122,19 @@ export function initializeFeaturesAll() {
     pressTimer = setTimeout(() => {
       applyBackground(null);
       try { localStorage.removeItem(BG_KEY); } catch {}
-      bgButton.textContent = "🖼 背景を消しました";
-      setTimeout(() => { bgButton.textContent = "🖼 背景読込"; }, 1600);
+      setBgLabel("消しました");
+      setTimeout(() => setBgLabel("背景"), 1600);
     }, 700);
   });
   bgButton.addEventListener("pointerup", () => clearTimeout(pressTimer));
   bgButton.addEventListener("pointerleave", () => clearTimeout(pressTimer));
 
-  wrap.append(bgButton, fileInput);
-  document.body.appendChild(wrap);
+  if (gameMenu) {
+    gameMenu.appendChild(bgButton);
+    document.body.appendChild(fileInput);
+    document.body.appendChild(wrap);
+  } else {
+    wrap.append(bgButton, fileInput);
+    document.body.appendChild(wrap);
+  }
 }
