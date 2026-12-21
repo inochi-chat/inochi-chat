@@ -18,7 +18,7 @@
   </script>
 
   <link rel="stylesheet" href="./css/main.css">
-  <link rel="stylesheet" href="./css/game-ui.css?v=2100">
+  <link rel="stylesheet" href="./css/game-ui.css?v=2200">
 </head>
 
 <body>
@@ -212,6 +212,22 @@
       <button id="pngButton" class="settings-button-wide secondary" type="button">
         PNGに戻す
       </button>
+
+      <button id="charPosResetButton" class="settings-button-wide secondary" type="button">
+        📍 キャラの位置をリセット
+      </button>
+
+      <button id="charScaleUpButton" class="settings-button-wide secondary" type="button">
+        🔍 キャラを大きく
+      </button>
+
+      <button id="charScaleDownButton" class="settings-button-wide secondary" type="button">
+        🔎 キャラを小さく
+      </button>
+
+      <div class="settings-description">
+        キャラはドラッグで移動、2本指ピンチで拡大縮小できます。位置と大きさはキャラごとに保存されます。
+      </div>
 
       <button id="poseEditButton" class="settings-button-wide" type="button">
         🕺 ポーズを編集
@@ -607,7 +623,7 @@
 </div>
 
 <!-- MAIN JAVASCRIPT -->
-<script type="module" src="./js/main.js?v=2100"></script>
+<script type="module" src="./js/main.js?v=2200"></script>
 
 </body>
 </html>
