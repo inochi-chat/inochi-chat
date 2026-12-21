@@ -470,7 +470,7 @@ export async function initPartsPlayer() {
     // （ボタンは下部メニューなので顔に被らない）。
     try {
       const response = await fetch(
-        "assets/hanabi-natural.inochi.json?v=2200");
+        "assets/hanabi-natural.inochi.json?v=2300");
       if (!response.ok) throw new Error("花火モデルを取得できませんでした");
       // 花火は大きく右寄せ・上半身構図（黒猫は画面外でOK）
       CFG = await buildCustomCharacter(await response.json(), {
