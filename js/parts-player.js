@@ -33,6 +33,7 @@ const CHARACTERS = {
     centerX: 616, neckY: 520, feetY: 1980, headTopY: 16,
     waistY: 1100,
     displayScale: 1.38, displayX: 0, bottomY: 1420,
+    stage: { widthFrac: 0.96, topFrac: 0.12, bottomFrac: 0.86, bottomModelY: 1420, xFrac: 0.03 },
     skin: "#f3ddd8",
     hair: { x: 272, y: 32, w: 832, h: 520 },
     ears: [],
@@ -55,6 +56,7 @@ const CHARACTERS = {
     centerX: 784, neckY: 1330, feetY: 2450, headTopY: 0,
     waistY: 1750,
     displayScale: 1.34, displayX: 0, bottomY: 1780,
+    stage: { widthFrac: 0.94, topFrac: 0.12, bottomFrac: 0.86, bottomModelY: 1780, xFrac: 0.03 },
     skin: "#f7e3dc",
     hair: { x: 420, y: 112, w: 1190, h: 980 },
     ears: [
@@ -424,6 +426,10 @@ async function buildCustomCharacter(data, overrides = {}) {
     displayScale: overrides.displayScale
       ?? Math.max(1, Math.min(2.2, 1280 / viewH)),
     displayX: overrides.displayX ?? 0,
+    stage: overrides.stage ?? (fullBody ? null : {
+      widthFrac: 0.9, topFrac: 0.13, bottomFrac: 0.86,
+      bottomModelY: viewH * 0.62, xFrac: 0.02
+    }),
     fullBodyScale: overrides.fullBodyScale ?? 0.88,
     bottomY: overrides.bottomY ?? viewH * 0.58,
     fullBody,
@@ -464,14 +470,17 @@ export async function initPartsPlayer() {
     // （ボタンは下部メニューなので顔に被らない）。
     try {
       const response = await fetch(
-        "assets/hanabi-natural.inochi.json?v=2100");
+        "assets/hanabi-natural.inochi.json?v=2200");
       if (!response.ok) throw new Error("花火モデルを取得できませんでした");
       // 花火は大きく右寄せ・上半身構図（黒猫は画面外でOK）
       CFG = await buildCustomCharacter(await response.json(), {
-        displayX: 0.06,
-        displayScale: 1.85,
-        bottomY: 640,
-        upperBody: true
+        upperBody: true,
+        // 大きく右寄せの上半身。ただし顔（耳の先）が
+        // HUDの下に必ず収まる大きさに抑える
+        stage: {
+          widthFrac: 0.88, topFrac: 0.13, bottomFrac: 0.87,
+          bottomModelY: 660, xFrac: 0.04
+        }
       });
     } catch (error) {
       console.warn("花火モデルを読み込めませんでした:", error);
@@ -710,12 +719,110 @@ export async function initPartsPlayer() {
   const tilt = { angle: 0, target: 0, nextAt: 0 };
   const earTwitch = { side: "", until: 0, nextAt: 0 };
 
-  // タップで小さく跳ねる
+  // タップで小さく跳ねる／ドラッグでキャラを移動／
+  // 2本指ピンチで拡大縮小。位置と大きさはキャラごとに保存
   let bounce = 0;
   let bounceVelocity = 0;
-  img.parentElement.addEventListener("pointerdown", () => {
-    bounceVelocity = -2.4;
+  const transformKey = `inochiCharTransform_${characterName}`;
+  const userTransform = { dx: 0, dy: 0, zoom: 1 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(transformKey) || "null");
+    if (saved) {
+      userTransform.dx = Math.max(-0.6, Math.min(0.6, +saved.dx || 0));
+      userTransform.dy = Math.max(-0.5, Math.min(0.5, +saved.dy || 0));
+      userTransform.zoom =
+        Math.max(0.4, Math.min(2.5, +saved.zoom || 1));
+    }
+  } catch (error) { /* 保存が壊れていたら初期位置 */ }
+  const saveTransform = () => {
+    try {
+      localStorage.setItem(transformKey, JSON.stringify(userTransform));
+    } catch (error) { /* 保存できなくても表示は続ける */ }
+  };
+  window.resetCharacterTransform = () => {
+    userTransform.dx = 0;
+    userTransform.dy = 0;
+    userTransform.zoom = 1;
+    saveTransform();
+  };
+  window.scaleCharacterTransform = factor => {
+    userTransform.zoom =
+      Math.max(0.4, Math.min(2.5, userTransform.zoom * factor));
+    saveTransform();
+  };
+  // 設定画面のボタン（あれば）
+  document.getElementById("charPosResetButton")
+    ?.addEventListener("click", () => window.resetCharacterTransform());
+  document.getElementById("charScaleUpButton")
+    ?.addEventListener("click", () => window.scaleCharacterTransform(1.12));
+  document.getElementById("charScaleDownButton")
+    ?.addEventListener("click", () => window.scaleCharacterTransform(1 / 1.12));
+
+  const dragArea = img.parentElement;
+  dragArea.style.touchAction = "none";
+  const activePointers = new Map();
+  let dragMoved = false;
+  let dragStartAt = 0;
+  let pinchStartDistance = 0;
+  let pinchStartZoom = 1;
+  dragArea.addEventListener("pointerdown", event => {
+    if (event.target.closest("button, input, textarea, a")) return;
+    activePointers.set(event.pointerId,
+      { x: event.clientX, y: event.clientY });
+    dragStartAt = performance.now();
+    dragMoved = false;
+    if (activePointers.size === 2) {
+      const [a, b] = [...activePointers.values()];
+      pinchStartDistance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      pinchStartZoom = userTransform.zoom;
+      dragMoved = true;
+    }
+    try { dragArea.setPointerCapture(event.pointerId); } catch (e) {}
   });
+  dragArea.addEventListener("pointermove", event => {
+    const prev = activePointers.get(event.pointerId);
+    if (!prev) return;
+    const dxPx = event.clientX - prev.x;
+    const dyPx = event.clientY - prev.y;
+    activePointers.set(event.pointerId,
+      { x: event.clientX, y: event.clientY });
+    if (activePointers.size === 2) {
+      const [a, b] = [...activePointers.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      userTransform.zoom = Math.max(0.4, Math.min(2.5,
+        pinchStartZoom * distance / pinchStartDistance));
+      dragMoved = true;
+      return;
+    }
+    if (Math.abs(dxPx) + Math.abs(dyPx) > 0) {
+      // 小さな震えはタップとして扱う（8px以上でドラッグ開始）
+      if (!dragMoved
+          && Math.hypot(event.clientX - prev.x, event.clientY - prev.y) < 1
+          && performance.now() - dragStartAt < 60) return;
+      dragMoved = dragMoved
+        || Math.abs(dxPx) > 3 || Math.abs(dyPx) > 3;
+      if (dragMoved) {
+        userTransform.dx = Math.max(-0.6, Math.min(0.6,
+          userTransform.dx + dxPx / Math.max(1, window.innerWidth)));
+        userTransform.dy = Math.max(-0.5, Math.min(0.5,
+          userTransform.dy + dyPx / Math.max(1, window.innerHeight)));
+      }
+    }
+  });
+  const endPointer = event => {
+    if (!activePointers.has(event.pointerId)) return;
+    activePointers.delete(event.pointerId);
+    if (activePointers.size === 0) {
+      if (!dragMoved && performance.now() - dragStartAt < 500) {
+        bounceVelocity = -2.4; // タップ反応
+      } else {
+        saveTransform();
+      }
+      dragMoved = false;
+    }
+  };
+  dragArea.addEventListener("pointerup", endPointer);
+  dragArea.addEventListener("pointercancel", endPointer);
 
   // 髪のばね（頭の動きに遅れて揺れる）
   const hair = { angle: 0, velocity: 0 };
@@ -1286,6 +1393,23 @@ export async function initPartsPlayer() {
     let offsetY =
       canvas.height * 0.86 - CFG.bottomY * scale
       - keyboardLift * (canvas.height / window.innerHeight);
+    if (!CFG.fullBody && CFG.stage) {
+      // 上半身構図: 頭のてっぺんが画面上部（HUDの下）に来るよう
+      // 幅と高さの両方から大きさを決める。顔が切れない
+      const stage = CFG.stage;
+      const modelH = Math.max(1,
+        (stage.bottomModelY ?? CFG.viewH) - (CFG.headTopY || 0));
+      scale = Math.min(
+        canvas.width * (stage.widthFrac ?? 0.9) / CFG.viewW,
+        canvas.height * ((stage.bottomFrac ?? 0.86)
+          - (stage.topFrac ?? 0.13)) / modelH
+      ) * (1 + param.lean * 0.025);
+      offsetX = (canvas.width - CFG.viewW * scale) / 2
+        + canvas.width * (stage.xFrac ?? CFG.displayX ?? 0);
+      offsetY = canvas.height * (stage.topFrac ?? 0.13)
+        - (CFG.headTopY || 0) * scale
+        - keyboardLift * (canvas.height / window.innerHeight);
+    }
     if (CFG.fullBody) {
       // 育成ゲーム風ステージ: HUDの下からセリフ窓の上までに
       // 全身（足元・黒猫まで）が収まる中央構図
@@ -1300,6 +1424,17 @@ export async function initPartsPlayer() {
       offsetY = canvas.height * 0.76 - CFG.viewH * scale
         - keyboardLift * (canvas.height / window.innerHeight);
     }
+
+    // ユーザーがドラッグ／ピンチで決めた位置と大きさ
+    if (userTransform.zoom !== 1) {
+      const cx = canvas.width * 0.5;
+      const cy = canvas.height * 0.45;
+      offsetX = cx - (cx - offsetX) * userTransform.zoom;
+      offsetY = cy - (cy - offsetY) * userTransform.zoom;
+      scale *= userTransform.zoom;
+    }
+    offsetX += userTransform.dx * canvas.width;
+    offsetY += userTransform.dy * canvas.height;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
