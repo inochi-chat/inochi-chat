@@ -81,13 +81,34 @@ export function clearMemories() {
 }
 
 
+// 記憶候補は会話から出るものなのでキャラごとに分ける。
+// 分割前の候補はエスの分として引き継ぐ。
+// （長期記憶そのものはユーザーについての情報なので共通のまま）
 const MEMORY_SUGGESTION_KEY = "inochiMemorySuggestions";
 
-export function loadMemorySuggestions() {
+function memorySuggestionKey(character) {
+  const key = ["es", "maru", "custom"].includes(character)
+    ? character
+    : "es";
+  return `${MEMORY_SUGGESTION_KEY}_${key}`;
+}
+
+export function loadMemorySuggestions(character = "es") {
   try {
-    const saved = localStorage.getItem(
-      MEMORY_SUGGESTION_KEY
+    let saved = localStorage.getItem(
+      memorySuggestionKey(character)
     );
+
+    if (!saved && character === "es") {
+      const legacy = localStorage.getItem(
+        MEMORY_SUGGESTION_KEY
+      );
+      if (legacy) {
+        localStorage.setItem(
+          memorySuggestionKey(character), legacy);
+        saved = legacy;
+      }
+    }
 
     return saved ? JSON.parse(saved) : [];
 
@@ -97,32 +118,32 @@ export function loadMemorySuggestions() {
   }
 }
 
-export function addMemorySuggestion(text) {
+export function addMemorySuggestion(text, character = "es") {
   const value = text.trim();
 
-  if (!value) return loadMemorySuggestions();
+  if (!value) return loadMemorySuggestions(character);
 
-  const suggestions = loadMemorySuggestions();
+  const suggestions = loadMemorySuggestions(character);
 
   if (!suggestions.includes(value)) {
     suggestions.push(value);
   }
 
   localStorage.setItem(
-    MEMORY_SUGGESTION_KEY,
+    memorySuggestionKey(character),
     JSON.stringify(suggestions.slice(-20))
   );
 
   return suggestions;
 }
 
-export function removeMemorySuggestion(index) {
-  const suggestions = loadMemorySuggestions();
+export function removeMemorySuggestion(index, character = "es") {
+  const suggestions = loadMemorySuggestions(character);
 
   suggestions.splice(index, 1);
 
   localStorage.setItem(
-    MEMORY_SUGGESTION_KEY,
+    memorySuggestionKey(character),
     JSON.stringify(suggestions)
   );
 
