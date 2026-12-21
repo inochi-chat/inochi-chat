@@ -49,9 +49,10 @@ export function initGameUi() {
   const character = currentCharacter();
   const label = characterLabel(character);
 
-  // ダッシュボードは初回だけ折りたたんでキャラを主役にする
-  if (localStorage.getItem("inochiDashboardCollapsed") === null) {
-    localStorage.setItem("inochiDashboardCollapsed", "true");
+  // 日付・時間・予定カードは見える状態を初期表示にする
+  if (!localStorage.getItem("inochiScheduleCardShown")) {
+    localStorage.setItem("inochiDashboardCollapsed", "false");
+    localStorage.setItem("inochiScheduleCardShown", "1");
   }
 
   // ---- 上部HUD（日付・会話数・なかよし度） ----
