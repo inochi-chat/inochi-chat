@@ -32,7 +32,7 @@ const CHARACTERS = {
     viewW: 1229, viewH: 2048,
     centerX: 616, neckY: 520, feetY: 1980, headTopY: 16,
     waistY: 1100,
-    displayScale: 1.22, displayX: 0.04, bottomY: 1420,
+    displayScale: 1.38, displayX: 0, bottomY: 1420,
     skin: "#f3ddd8",
     hair: { x: 272, y: 32, w: 832, h: 520 },
     ears: [],
@@ -54,7 +54,7 @@ const CHARACTERS = {
     viewW: 1546, viewH: 2554,
     centerX: 784, neckY: 1330, feetY: 2450, headTopY: 0,
     waistY: 1750,
-    displayScale: 1.28, displayX: 0.03, bottomY: 1780,
+    displayScale: 1.34, displayX: 0, bottomY: 1780,
     skin: "#f7e3dc",
     hair: { x: 420, y: 112, w: 1190, h: 980 },
     ears: [
@@ -421,7 +421,7 @@ async function buildCustomCharacter(data, overrides = {}) {
     feetY: viewH - 8,
     waistY: viewH * 0.55,
     displayScale: Math.max(1, Math.min(2.2, 1280 / viewH)),
-    displayX: overrides.displayX ?? (fullBody ? 0.02 : 0.04),
+    displayX: overrides.displayX ?? 0,
     fullBodyScale: overrides.fullBodyScale ?? 0.88,
     bottomY: viewH * 0.58,
     fullBody,
@@ -458,15 +458,15 @@ export async function initPartsPlayer() {
   }
   if (characterName === "maru") {
     // 花火は標準でパーツ分けモデルを表示する。
-    // 右側のボタン列（会話・切替・スタジオ・キャラ読込・背景読込）に
-    // 被らないよう、少し左へ寄せて全身をやや小さめに出す。
+    // 育成ゲーム風に中央のステージへ大きく出す
+    // （ボタンは下部メニューなので顔に被らない）。
     try {
       const response = await fetch(
-        "assets/hanabi-natural.inochi.json?v=1900");
+        "assets/hanabi-natural.inochi.json?v=2000");
       if (!response.ok) throw new Error("花火モデルを取得できませんでした");
       CFG = await buildCustomCharacter(await response.json(), {
-        displayX: -0.09,
-        fullBodyScale: 0.82
+        displayX: 0,
+        fullBodyScale: 0.88
       });
     } catch (error) {
       console.warn("花火モデルを読み込めませんでした:", error);
@@ -536,23 +536,36 @@ export async function initPartsPlayer() {
   img.style.opacity = "0"; // 立ち絵は隠してパーツ描画に切り替え
   document.body.classList.add("parts-active");
 
-  // 右側のボタン列（切替・スタジオ・読み込み）
-  const buttonColumn = document.createElement("div");
-  buttonColumn.style.cssText =
-    "position:fixed;right:12px;top:120px;z-index:40;" +
-    "display:flex;flex-direction:column;gap:8px;align-items:flex-end;";
-  document.body.appendChild(buttonColumn);
+  // 下部メニュー（game-ui.js が作る #gameMenu）へ
+  // 丸アイコンボタンとして入れる。無いときは従来の右列。
+  const gameMenu = document.getElementById("gameMenu");
+  const buttonColumn = gameMenu || document.createElement("div");
+  if (!gameMenu) {
+    buttonColumn.style.cssText =
+      "position:fixed;right:12px;top:120px;z-index:40;" +
+      "display:flex;flex-direction:column;gap:8px;align-items:flex-end;";
+    document.body.appendChild(buttonColumn);
+  }
 
-  function makeSideButton(label) {
+  function makeSideButton(icon, label, menuKey) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = label;
-    button.style.cssText =
-      "padding:8px 12px;border-radius:999px;" +
-      "border:1px solid rgba(255,95,210,.55);" +
-      "background:rgba(255,255,255,.78);color:#4a3560;" +
-      "font-size:13px;backdrop-filter:blur(10px);" +
-      "box-shadow:0 0 12px rgba(255,95,210,.25);min-height:40px;";
+    if (gameMenu) {
+      button.className = "game-menu-button";
+      button.dataset.menuKey = menuKey;
+      button.innerHTML =
+        `<span class="game-menu-icon">${icon}</span>` +
+        `<span class="game-menu-label">${label}</span>`;
+      button.setAttribute("aria-label", label);
+    } else {
+      button.textContent = label;
+      button.style.cssText =
+        "padding:8px 12px;border-radius:999px;" +
+        "border:1px solid rgba(255,95,210,.55);" +
+        "background:rgba(255,255,255,.78);color:#4a3560;" +
+        "font-size:13px;backdrop-filter:blur(10px);" +
+        "box-shadow:0 0 12px rgba(255,95,210,.25);min-height:44px;";
+    }
     buttonColumn.appendChild(button);
     return button;
   }
@@ -564,19 +577,20 @@ export async function initPartsPlayer() {
     localStorage.getItem(`inochiCharacterName_${nextName}`)
     || (nextName === "maru" ? "花火"
       : nextName === "custom" ? "自作キャラ" : "エス");
-  const switchButton = makeSideButton(`${nextLabel}に切替`);
+  const switchButton = makeSideButton("🔁", "切替", "switch");
+  switchButton.title = `${nextLabel}に切替`;
   switchButton.addEventListener("click", () => {
     window.setCharacter(nextName);
   });
 
   // スタジオで作る（Live2Dエディタを新しいタブで開く）
-  const studioButton = makeSideButton("スタジオで作る");
+  const studioButton = makeSideButton("🎨", "スタジオ", "studio");
   studioButton.addEventListener("click", () => {
     window.open(STUDIO_URL, "_blank");
   });
 
   // スタジオで書き出したキャラを読み込む
-  const importButton = makeSideButton("キャラ読込");
+  const importButton = makeSideButton("📥", "キャラ読込", "import");
   const importInput = document.createElement("input");
   importInput.type = "file";
   importInput.accept = ".json,.inochi.json,application/json";
@@ -610,7 +624,7 @@ export async function initPartsPlayer() {
 
   // 自作キャラの削除（保存されているときだけ）
   if (hasCustom) {
-    const deleteButton = makeSideButton("自作キャラ削除");
+    const deleteButton = makeSideButton("🗑️", "削除", "delete");
     deleteButton.addEventListener("click", async () => {
       if (!confirm("保存した自作キャラを削除しますか？")) return;
       try {
@@ -625,8 +639,9 @@ export async function initPartsPlayer() {
     });
   }
 
-  // 「会話」ボタンの真下に配置する
+  // 「会話」ボタンの真下に配置する（下部メニュー時は不要）
   function placeSwitchButton() {
+    if (gameMenu) return;
     const historyButton = document.getElementById("historyOpen");
     if (!historyButton) return;
     const rect = historyButton.getBoundingClientRect();
@@ -1264,16 +1279,20 @@ export async function initPartsPlayer() {
       (canvas.width - CFG.viewW * scale) / 2
       + canvas.width * CFG.displayX;
     let offsetY =
-      canvas.height - CFG.bottomY * scale
+      canvas.height * 0.86 - CFG.bottomY * scale
       - keyboardLift * (canvas.height / window.innerHeight);
     if (CFG.fullBody) {
-      // 全身が画面の約88%の高さに収まり、足元が入力欄の上に来る構図
+      // 育成ゲーム風ステージ: HUDの下からセリフ窓の上までに
+      // 全身（足元・黒猫まで）が収まる中央構図
+      const stageH = canvas.height * 0.62;
       scale =
-        Math.min(canvas.width / CFG.viewW, canvas.height / CFG.viewH)
-        * (CFG.fullBodyScale ?? 0.88) * (1 + param.lean * 0.025);
+        Math.min(canvas.width * 0.98 / CFG.viewW,
+          stageH / CFG.viewH)
+        * ((CFG.fullBodyScale ?? 0.88) / 0.88)
+        * (1 + param.lean * 0.025);
       offsetX = (canvas.width - CFG.viewW * scale) / 2
         + canvas.width * CFG.displayX;
-      offsetY = canvas.height * 0.92 - CFG.viewH * scale
+      offsetY = canvas.height * 0.76 - CFG.viewH * scale
         - keyboardLift * (canvas.height / window.innerHeight);
     }
 
