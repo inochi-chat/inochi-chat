@@ -19,7 +19,9 @@
 
 const STUDIO_URL = "https://inochi-chat.github.io/inochi-studio/live2d/";
 
-// エス／花火は大きなイラストを土台にする（1枚絵＋範囲リグ）。
+// エスは大きなイラストを土台にする（1枚絵＋範囲リグ）。
+// 花火はパーツ分けモデル（assets/hanabi-natural.inochi.json）を
+// 標準で読み込み、全身・自然な動きで表示する。
 // 画像全体をメッシュ変形するので、範囲マスク方式のような
 // 二重像・口の残りが出ない。まばたきと閉じ口だけ
 // 縁をぼかした肌色パッチで表現する。
@@ -44,6 +46,7 @@ const CHARACTERS = {
     motion: { earTwitch: false, earSway: 0, tilt: 0.5, wander: 0.6, tail: false },
     parts: []
   },
+  // 花火モデルの読み込みに失敗したときの予備（大きなイラスト）
   maru: {
     type: "hq",
     src: "hanabi_hq.jpg?v=1127",
@@ -198,7 +201,7 @@ function loadImageFromDataUrl(dataUrl) {
 
 // スタジオ書き出しJSON → このプレイヤー用の設定に変換する
 // パーツ画像は1枚のアトラスに詰め直す（描画を速くするため）
-async function buildCustomCharacter(data) {
+async function buildCustomCharacter(data, overrides = {}) {
   if (!data || data.format !== "inochi-live2d"
       || !Array.isArray(data.assets) || !Array.isArray(data.parts)) {
     throw new Error("スタジオで書き出したファイルではないようです");
@@ -418,7 +421,8 @@ async function buildCustomCharacter(data) {
     feetY: viewH - 8,
     waistY: viewH * 0.55,
     displayScale: Math.max(1, Math.min(2.2, 1280 / viewH)),
-    displayX: fullBody ? 0.02 : 0.04,
+    displayX: overrides.displayX ?? (fullBody ? 0.02 : 0.04),
+    fullBodyScale: overrides.fullBodyScale ?? 0.88,
     bottomY: viewH * 0.58,
     fullBody,
     closedMouth,
@@ -451,6 +455,23 @@ export async function initPartsPlayer() {
     hasCustom = !!(await idbGet("customCharacter"));
   } catch (error) {
     console.warn("自作キャラの保存を確認できませんでした:", error);
+  }
+  if (characterName === "maru") {
+    // 花火は標準でパーツ分けモデルを表示する。
+    // 右側のボタン列（会話・切替・スタジオ・キャラ読込・背景読込）に
+    // 被らないよう、少し左へ寄せて全身をやや小さめに出す。
+    try {
+      const response = await fetch(
+        "assets/hanabi-natural.inochi.json?v=1900");
+      if (!response.ok) throw new Error("花火モデルを取得できませんでした");
+      CFG = await buildCustomCharacter(await response.json(), {
+        displayX: -0.09,
+        fullBodyScale: 0.82
+      });
+    } catch (error) {
+      console.warn("花火モデルを読み込めませんでした:", error);
+      CFG = CHARACTERS.maru;
+    }
   }
   if (characterName === "custom") {
     try {
@@ -1249,7 +1270,7 @@ export async function initPartsPlayer() {
       // 全身が画面の約88%の高さに収まり、足元が入力欄の上に来る構図
       scale =
         Math.min(canvas.width / CFG.viewW, canvas.height / CFG.viewH)
-        * 0.88 * (1 + param.lean * 0.025);
+        * (CFG.fullBodyScale ?? 0.88) * (1 + param.lean * 0.025);
       offsetX = (canvas.width - CFG.viewW * scale) / 2
         + canvas.width * CFG.displayX;
       offsetY = canvas.height * 0.92 - CFG.viewH * scale
