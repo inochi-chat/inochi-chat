@@ -1,0 +1,612 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#100d26">
+  <title>イノチチャット</title>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+      "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3/lib/three-vrm.module.min.js"
+    }
+  }
+  </script>
+
+  <link rel="stylesheet" href="./css/main.css">
+</head>
+
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-text">
+      <div class="title">✦ イノチチャット</div>
+      <div class="subtitle">CYBER POP / INOCHI SYSTEM</div>
+    </div>
+
+    <button id="settingsButton" class="settings-button" type="button" aria-label="設定">
+      ⚙️
+    </button>
+  </header>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- CHARACTER -->
+    <section id="characterArea" class="character">
+      <div class="character-body">
+        <img
+          id="characterImage"
+          class="character-image"
+          src="image.png"
+          alt="エス"
+        >
+        <canvas id="vrmCanvas"></canvas>
+      </div>
+    </section>
+
+    
+<!-- HOME STATUS -->
+<section class="home-dashboard">
+  <div class="home-dashboard-header">
+    <span>✦ TODAY'S STATUS</span>
+    <span class="home-live">● LIVE</span>
+  </div>
+
+  <div id="homeClock" class="home-clock">00:00</div>
+  <div id="homeDate" class="home-date">----年--月--日</div>
+
+  <div class="home-divider"></div>
+
+  <div class="home-info-title">📅 今日の予定</div>
+  <div id="homeEvents" class="home-info-list">
+    読み込み中...
+  </div>
+
+  <div class="home-info-title">✅ 未完了ToDo</div>
+  <div id="homeTodos" class="home-info-list">
+    読み込み中...
+  </div>
+
+  <button id="homeOpenDaily" class="home-open-button" type="button">
+    DAILY SPACE を開く ✦
+  </button>
+</section>
+
+    
+    <!-- ES REPLY -->
+    <div id="esReply" class="es-reply"></div>
+
+    <!-- CHAT -->
+    <section class="chat">
+      <div id="thinking" class="thinking">
+        エスが考えています…
+      </div>
+
+      <div class="input-area">
+        <input
+          id="input"
+          type="text"
+          placeholder="エスに話しかけてね…"
+          autocomplete="off"
+        >
+        <button id="send" type="button">送信</button>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <aside id="historyPanel" class="history-panel">
+      <div class="history-header">
+        <span>過去の会話</span>
+        <button id="historyClose" type="button">×</button>
+      </div>
+
+      <div id="historyContent" class="history-content">
+        <div id="messages" class="messages"></div>
+      </div>
+    </aside>
+
+    <button id="historyOpen" class="history-open" type="button">
+      会話
+    </button>
+
+  </main>
+</div>
+
+<!-- SETTINGS -->
+<div id="settingsOverlay" class="settings-overlay">
+  <div id="settingsPanel" class="settings-panel">
+
+    <div class="settings-header">
+      <div class="settings-title">⚙️ 設定</div>
+      <button id="settingsClose" class="settings-close" type="button">×</button>
+    </div>
+
+    
+    <!-- AI USAGE -->
+    <div class="settings-section">
+      <div class="settings-section-title">📊 AI利用状況</div>
+
+      <div class="usage-item">
+        <div class="usage-heading">
+          <span>Geminiチャット</span>
+          <span id="chatUsageText">読み込み中...</span>
+        </div>
+
+        <div class="usage-bar">
+          <div id="chatUsageBar"></div>
+        </div>
+
+        <div id="chatRemainingText" class="settings-description">
+          残り回数を確認しています
+        </div>
+      </div>
+
+      <div class="usage-item">
+        <div class="usage-heading">
+          <span>ElevenLabs音声</span>
+          <span id="voiceUsageText">読み込み中...</span>
+        </div>
+
+        <div class="usage-bar">
+          <div id="voiceUsageBar"></div>
+        </div>
+
+        <div id="voiceRemainingText" class="settings-description">
+          残り文字数を確認しています
+        </div>
+      </div>
+
+      <button
+        id="refreshUsageButton"
+        class="settings-button-wide secondary"
+        type="button"
+      >
+        ↻ 利用状況を更新
+      </button>
+
+      <div id="usageUpdatedAt" class="settings-description"></div>
+    </div>
+
+    
+    <!-- VOICE -->
+    <div class="settings-section">
+      <div class="settings-section-title">🎧 音声</div>
+
+      <div class="settings-row">
+        <div>
+          <div class="settings-label">エスの音声</div>
+          <div class="settings-description">
+            AIの返答を音声で再生します
+          </div>
+        </div>
+
+        <label class="toggle">
+          <input id="voiceToggle" type="checkbox">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- VRM -->
+    <div class="settings-section">
+      <div class="settings-section-title">🎭 キャラクター</div>
+
+      <button id="vrmLoadButton" class="settings-button-wide" type="button">
+        VRMを読み込む
+      </button>
+
+      <input
+        id="vrmFileInput"
+        type="file"
+        accept=".vrm,model/vrm,application/octet-stream"
+      >
+
+      <button id="pngButton" class="settings-button-wide secondary" type="button">
+        PNGに戻す
+      </button>
+
+      <button id="poseEditButton" class="settings-button-wide" type="button">
+        🕺 ポーズを編集
+      </button>
+
+      <button id="vrmDeleteButton" class="settings-button-wide danger" type="button">
+        モデルを消す
+      </button>
+
+      <div id="vrmStatus"></div>
+    </div>
+
+    <!-- PROMPT -->
+    <div class="settings-section">
+      <div class="settings-section-title">✨ エスの性格・会話設定</div>
+
+      <div class="settings-description">
+        エスの性格や口調などを自由に変更できます
+      </div>
+
+      <textarea
+        id="promptEditor"
+        placeholder="エスの性格や口調を入力..."
+        style="width:100%;min-height:260px;box-sizing:border-box;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--border);background:rgba(15,19,42,.8);color:white;font-size:14px;line-height:1.6;resize:vertical;"
+      ></textarea>
+
+      <button id="savePromptButton" class="settings-button-wide" type="button" style="margin-top:10px;">
+        💾 プロンプトを保存
+      </button>
+
+      <button id="resetPromptButton" class="settings-button-wide danger" type="button" style="margin-top:8px;">
+        初期設定に戻す
+      </button>
+
+      <div id="promptStatus" class="settings-description"></div>
+    </div>
+
+    
+<!-- DATA MANAGEMENT -->
+<div class="settings-section">
+  
+<!-- LONG TERM MEMORY -->
+<div class="settings-section">
+  <div class="settings-section-title">🧠 エスの長期記憶</div>
+
+  <div class="settings-description">
+    エスに覚えてほしいことを登録できます。
+  </div>
+
+  <textarea
+    id="memoryInput"
+    placeholder="例：好きな食べ物はカレー"
+    maxlength="500"
+    style="width:100%;min-height:80px;box-sizing:border-box;margin-top:12px;padding:12px;border-radius:12px;background:rgba(15,19,42,.8);color:white;"
+  ></textarea>
+
+  <button
+    id="addMemoryButton"
+    class="settings-button-wide"
+    type="button"
+  >
+    💾 記憶を登録
+  </button>
+
+  <div id="memoryStatus" class="settings-description"></div>
+
+  <div class="settings-section-title">保存した記憶</div>
+  <div id="memoryList"></div>
+
+  <div class="settings-section-title">
+  💡 エスからの記憶候補
+</div>
+
+<div class="settings-description">
+  会話から見つけた覚えておくと便利な情報だよ。
+  登録するかどうかは自分で選べるよ。
+</div>
+
+<div id="memorySuggestionList"></div>
+  
+  <button
+    id="clearMemoriesButton"
+    class="settings-button-wide danger"
+    type="button"
+  >
+    🗑️ すべての記憶を削除
+  </button>
+</div>
+
+  <div class="settings-section-title">🗂️ データ管理</div>
+
+  <div class="settings-description">
+    会話履歴や一時キャッシュを管理できます。
+  </div>
+
+  <button
+    id="resetButton"
+    class="settings-button-wide danger"
+    type="button"
+  >
+    🗑️ 会話履歴を削除
+  </button>
+
+  <button
+    id="clearCacheButton"
+    class="settings-button-wide secondary"
+    type="button"
+  >
+    🧹 一時キャッシュを削除
+  </button>
+
+  <div id="cacheStatus" class="settings-description"></div>
+</div>
+
+
+  </div>
+</div>
+
+<!-- DAILY TOOLS BUTTON -->
+<button id="dailyToolsButton" class="daily-tools-button" type="button">
+  ✦ DAILY SPACE
+</button>
+
+<!-- DAILY TOOLS OVERLAY -->
+<div id="dailyToolsOverlay" class="settings-overlay">
+  <div class="settings-panel daily-tools-panel">
+
+    <div class="settings-header">
+      <div class="settings-title">✦ MY DAILY SPACE</div>
+      <button id="dailyToolsClose" class="settings-close" type="button">×</button>
+    </div>
+
+    <!-- DASHBOARD -->
+    <section class="cyber-dashboard">
+      <div class="cyber-welcome">
+        <span>✦ INOCHI SYSTEM ✦</span>
+        <h2>MY DAILY SPACE</h2>
+        <p>今日もエスと一緒にがんばろう！</p>
+      </div>
+
+      <div class="cyber-shortcuts">
+        <button type="button" data-target="daily-calendar">📅 予定</button>
+        <button type="button" data-target="daily-todo">✅ ToDo</button>
+        <button type="button" data-target="daily-shopping">🛒 買い物</button>
+        <button type="button" data-target="daily-habits">🌱 習慣</button>
+        <button type="button" data-target="daily-reminders">🔔 通知</button>
+        <button type="button" data-target="daily-clock">🕒 時計</button>
+      </div>
+
+      <div class="cyber-summary">
+        <div>
+          <span>未完了ToDo</span>
+          <strong id="cyberTodoCount">0</strong>
+        </div>
+        <div>
+          <span>買い物メモ</span>
+          <strong id="cyberShoppingCount">0</strong>
+        </div>
+        <div>
+          <span>登録予定</span>
+          <strong id="cyberEventCount">0</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- CLOCK -->
+    <section id="daily-clock" class="daily-section">
+      <div class="settings-section-title">🕒 時計</div>
+      <div id="dailyClock" class="daily-clock">00:00:00</div>
+      <div id="dailyDate" class="daily-date"></div>
+      <div id="dailyWeekday" class="daily-weekday"></div>
+    </section>
+
+    <!-- ALARM -->
+    <section class="daily-section">
+      <div class="settings-section-title">⏰ アラーム</div>
+
+      <label class="daily-label" for="alarmTime">時刻</label>
+      <input id="alarmTime" type="time" value="07:00">
+
+      <label class="daily-check">
+        <input id="alarmEnabled" type="checkbox">
+        アラームを有効にする
+      </label>
+
+      <button id="alarmSave" class="settings-button-wide" type="button">
+        アラームを保存
+      </button>
+
+      <button id="alarmTest" class="settings-button-wide secondary" type="button">
+        🔔 音をテスト
+      </button>
+
+      <button id="notificationPermission" class="settings-button-wide secondary" type="button">
+        通知を許可する
+      </button>
+
+      <div id="alarmStatus" class="daily-status"></div>
+    </section>
+
+    <!-- TIMER -->
+    <section class="daily-section">
+      <div class="settings-section-title">⏳ タイマー</div>
+
+      <div id="timerDisplay" class="daily-big-display">05:00</div>
+
+      <div class="daily-time-inputs">
+        <label>
+          分
+          <input id="timerMinutes" type="number" min="0" max="999" value="5">
+        </label>
+        <label>
+          秒
+          <input id="timerSeconds" type="number" min="0" max="59" value="0">
+        </label>
+      </div>
+
+      <div class="daily-button-row">
+        <button id="timerStart" type="button">開始</button>
+        <button id="timerPause" type="button">一時停止</button>
+        <button id="timerReset" type="button">リセット</button>
+      </div>
+
+      <div id="timerStatus" class="daily-status"></div>
+    </section>
+
+    <!-- STOPWATCH -->
+    <section class="daily-section">
+      <div class="settings-section-title">⏱️ ストップウォッチ</div>
+
+      <div id="stopwatchDisplay" class="daily-big-display">00:00.00</div>
+
+      <div class="daily-button-row">
+        <button id="stopwatchStart" type="button">開始</button>
+        <button id="stopwatchPause" type="button">停止</button>
+        <button id="stopwatchReset" type="button">リセット</button>
+      </div>
+    </section>
+
+    <!-- CALENDAR -->
+    <section id="daily-calendar" class="daily-section">
+      <div class="settings-section-title">📅 カレンダー</div>
+
+      <div class="calendar-navigation">
+        <button id="calendarPrev" type="button">‹</button>
+        <strong id="calendarMonth">年月</strong>
+        <button id="calendarNext" type="button">›</button>
+      </div>
+
+      <button id="calendarToday" class="calendar-today" type="button">
+        今日に戻る
+      </button>
+
+      <div id="calendarGrid" class="calendar-grid"></div>
+      <div id="selectedDateLabel" class="settings-section-title"></div>
+      <div id="eventList"></div>
+    </section>
+
+    <!-- EVENT FORM -->
+    <section class="daily-section">
+      <div class="settings-section-title">📝 予定を追加・編集</div>
+
+      <form id="eventForm">
+        <input
+          id="eventTitle"
+          type="text"
+          maxlength="100"
+          placeholder="予定の名前"
+          required
+        >
+
+        <label class="daily-label" for="eventDate">日付</label>
+        <input id="eventDate" type="date" required>
+
+        <label class="daily-label" for="eventTime">時刻（任意）</label>
+        <input id="eventTime" type="time">
+
+        <input id="eventEditId" type="hidden">
+
+        <button class="settings-button-wide" type="submit">
+          💾 予定を保存
+        </button>
+
+        <button id="eventCancelEdit" class="settings-button-wide secondary" type="button">
+          編集をキャンセル
+        </button>
+      </form>
+
+      <div id="eventStatus" class="daily-status"></div>
+    </section>
+
+    <!-- TODO -->
+    <section id="daily-todo" class="daily-section">
+      <div class="settings-section-title">✅ ToDoリスト</div>
+
+      <form id="todoForm" class="task-form">
+        <input id="todoTitle" type="text" maxlength="100" placeholder="やることを入力" required>
+        <label class="daily-label" for="todoDue">期限（任意）</label>
+        <input id="todoDue" type="date">
+        <button class="settings-button-wide" type="submit">ToDoを追加</button>
+      </form>
+
+      <div id="todoStatus" class="daily-status"></div>
+      <div id="todoList"></div>
+    </section>
+
+    <!-- SHOPPING -->
+    <section id="daily-shopping" class="daily-section">
+      <div class="settings-section-title">🛒 買い物メモ</div>
+
+      <form id="shoppingForm" class="task-form">
+        <input id="shoppingName" type="text" maxlength="100" placeholder="買うものを入力" required>
+        <button class="settings-button-wide" type="submit">買い物メモに追加</button>
+      </form>
+
+      <button id="shoppingClearDone" class="settings-button-wide secondary" type="button">
+        チェック済みを整理
+      </button>
+
+      <div id="shoppingStatus" class="daily-status"></div>
+      <div id="shoppingList"></div>
+    </section>
+
+    <!-- HABITS -->
+    <section id="daily-habits" class="daily-section">
+      <div class="settings-section-title">🌱 毎日の習慣チェック</div>
+
+      <form id="habitForm" class="task-form">
+        <input id="habitName" type="text" maxlength="100" placeholder="続けたい習慣を入力" required>
+        <button class="settings-button-wide" type="submit">習慣を追加</button>
+      </form>
+
+      <div class="settings-description">
+        今日できた習慣にチェックを入れよう。
+      </div>
+
+      <div id="habitStatus" class="daily-status"></div>
+      <div id="habitList"></div>
+    </section>
+
+    <!-- REMINDERS -->
+    <section id="daily-reminders" class="daily-section">
+      <div class="settings-section-title">🔔 リマインダー</div>
+
+      <form id="reminderForm" class="task-form">
+        <input id="reminderTitle" type="text" maxlength="100" placeholder="通知したい内容" required>
+
+        <label class="daily-label" for="reminderAt">通知する日時</label>
+        <input id="reminderAt" type="datetime-local" required>
+
+        <button class="settings-button-wide" type="submit">
+          リマインダーを登録
+        </button>
+      </form>
+
+      <button id="reminderPermission" class="settings-button-wide secondary" type="button">
+        通知を許可する
+      </button>
+
+      <div id="reminderStatus" class="daily-status"></div>
+      <div id="reminderList"></div>
+    </section>
+
+    <div class="settings-description">
+      予定や設定はこのブラウザ内に保存されます。
+    </div>
+
+  </div>
+</div>
+
+<!-- POSE EDITOR -->
+<div id="poseEditor" class="settings-overlay">
+  <div class="settings-panel">
+
+    <div class="settings-header">
+      <div class="settings-title">🕺 ポーズ編集</div>
+      <button id="poseCloseButton" class="settings-close" type="button">×</button>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">キャラクターのポーズ</div>
+
+      <div class="settings-description">
+        腕や脚の角度を調整して好きなポーズを作ります
+      </div>
+
+      <div id="poseStatus" class="settings-description">
+        VRMを読み込んでください
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- MAIN JAVASCRIPT -->
+<script type="module" src="./js/main.js?v=1900"></script>
+
+</body>
+</html>
