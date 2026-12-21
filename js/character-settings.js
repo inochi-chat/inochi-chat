@@ -58,6 +58,25 @@ export function initCharacterSettings(character) {
       title.textContent = `✨ ${name}の性格・会話設定`;
     }
     promptEditor.placeholder = `${name}の性格や口調を入力...`;
+    // 記憶・音声・設定まわりの「エス」表記も今のキャラ名に合わせる
+    document.querySelectorAll(
+      ".settings-section-title, .settings-description," +
+      " .settings-label, .cyber-welcome p"
+    ).forEach(el => {
+      if (!el.dataset.nameTemplate) {
+        if (!el.textContent.includes("エス")) return;
+        el.dataset.nameTemplate =
+          el.textContent.replaceAll("エス", "{name}");
+      }
+      el.textContent =
+        el.dataset.nameTemplate.replaceAll("{name}", name);
+    });
+    const img = document.getElementById("characterImage");
+    if (img) img.alt = name;
+    const reply = document.getElementById("esReply");
+    if (reply) reply.dataset.name = name;
+    const plateName = document.querySelector(".game-name");
+    if (plateName) plateName.textContent = name;
   }
 
   input.addEventListener("change", applyName);
