@@ -169,7 +169,19 @@ export function initGameUi() {
   // ---- キャラタップ反応（ハート＋笑顔） ----
   const area = document.getElementById("characterArea");
   if (area) {
+    let tapStart = null;
     area.addEventListener("pointerdown", event => {
+      tapStart = { x: event.clientX, y: event.clientY,
+        at: performance.now(), id: event.pointerId };
+    });
+    area.addEventListener("pointerup", event => {
+      // ドラッグ移動と区別する: ほとんど動かず短いタップだけ反応
+      if (!tapStart || tapStart.id !== event.pointerId) return;
+      const moved = Math.hypot(
+        event.clientX - tapStart.x, event.clientY - tapStart.y);
+      const elapsed = performance.now() - tapStart.at;
+      tapStart = null;
+      if (moved > 10 || elapsed > 500) return;
       if (event.target.closest(
         "button, input, textarea, a, .home-dashboard")) return;
       const taps = tapCount(character) + 1;
