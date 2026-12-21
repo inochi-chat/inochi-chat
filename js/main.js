@@ -9,7 +9,7 @@ import {
   VRMUtils
 } from "@pixiv/three-vrm";
 
-import { initChat } from "./chat.js?v=2000";
+import { initChat } from "./chat.js?v=2100";
 import { initVoice } from "./voice.js";
 import { initSettings } from "./settings.js";
 import { initVRM } from "./vrm.js";
@@ -27,9 +27,9 @@ import {
   applyCharacterName
 } from "./prompt.js";
 
-import { initCharacterSettings } from "./character-settings.js";
+import { initCharacterSettings } from "./character-settings.js?v=2100";
 
-import { createGeminiClient } from "./gemini.js?v=2000";
+import { createGeminiClient } from "./gemini.js?v=2100";
 
 import {
   loadMemories,
@@ -39,19 +39,19 @@ import {
   loadMemorySuggestions,
   addMemorySuggestion,
   removeMemorySuggestion
-} from "./memory.js?v=2000";
+} from "./memory.js?v=2100";
 
 import {
   loadChatHistory,
   updateHistoryPrompt,
   resetChatHistory,
   getHistoryCharacter
-} from "./history.js?v=2000";
+} from "./history.js?v=2100";
 
 import { initEsReply } from "./es-reply.js";
 import { startEsLoginGreeting } from "./greeting.js";
 import { initApp } from "./app.js";
-import { initGameUi } from "./game-ui.js?v=2000";
+import { initGameUi } from "./game-ui.js?v=2100";
 
 // 育成ゲーム風UIの土台（下部メニュー等）を先に作る
 initGameUi();
@@ -566,7 +566,7 @@ if (addMemoryButton) {
 
     memoryStatus.textContent =
       memories.length > beforeCount
-        ? "エスが覚えたよ！"
+        ? `${HISTORY_CHARACTER_NAME}が覚えたよ！`
         : "その内容はすでに記憶しているよ。";
 
     renderMemories();
@@ -669,18 +669,18 @@ import("./blink.js?v=2160")
     console.warn("瞬きを読み込めませんでした:", error);
   });
 
-import("./parts-player.js?v=2000")
+import("./parts-player.js?v=2100")
   .then(({ initPartsPlayer }) => initPartsPlayer())
   .catch(() => {});
 
-import("./background.js?v=2000")
+import("./background.js?v=2100")
   .then(({ initBackground }) => initBackground())
   .catch(() => {});
 
-import("./ui-tweaks.js?v=2000")
+import("./ui-tweaks.js?v=2100")
   .then(({ initUiTweaks }) => initUiTweaks())
   .catch(() => {});
 
-import("./features-all.js?v=2000")
+import("./features-all.js?v=2100")
   .then(({ initializeFeaturesAll }) => initializeFeaturesAll())
   .catch(() => {});
