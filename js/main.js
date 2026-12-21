@@ -9,7 +9,7 @@ import {
   VRMUtils
 } from "@pixiv/three-vrm";
 
-import { initChat } from "./chat.js";
+import { initChat } from "./chat.js?v=1900";
 import { initVoice } from "./voice.js";
 import { initSettings } from "./settings.js";
 import { initVRM } from "./vrm.js";
@@ -29,7 +29,7 @@ import {
 
 import { initCharacterSettings } from "./character-settings.js";
 
-import { createGeminiClient } from "./gemini.js";
+import { createGeminiClient } from "./gemini.js?v=1900";
 
 import {
   loadMemories,
@@ -39,13 +39,14 @@ import {
   loadMemorySuggestions,
   addMemorySuggestion,
   removeMemorySuggestion
-} from "./memory.js";
+} from "./memory.js?v=1900";
 
 import {
   loadChatHistory,
   updateHistoryPrompt,
-  resetChatHistory
-} from "./history.js";
+  resetChatHistory,
+  getHistoryCharacter
+} from "./history.js?v=1900";
 
 import { initEsReply } from "./es-reply.js";
 import { startEsLoginGreeting } from "./greeting.js";
@@ -124,6 +125,13 @@ const playVoice = initVoice(voiceToggle);
 // =========================
 
 const CURRENT_CHARACTER = getCurrentCharacter();
+// 会話履歴はエス／花火／自作キャラで分ける
+const HISTORY_CHARACTER = getHistoryCharacter();
+const HISTORY_CHARACTER_NAME =
+  HISTORY_CHARACTER === "custom"
+    ? localStorage.getItem("inochiCharacterName_custom")
+      || "自作キャラ"
+    : getCharacterName(HISTORY_CHARACTER);
 let SYSTEM_PROMPT = getSystemPrompt(CURRENT_CHARACTER);
 
 if (promptEditor) {
@@ -137,7 +145,7 @@ initCharacterSettings(CURRENT_CHARACTER);
 // CHAT HISTORY
 // =========================
 
-const chatHistory = loadChatHistory(SYSTEM_PROMPT);
+const chatHistory = loadChatHistory(SYSTEM_PROMPT, HISTORY_CHARACTER);
 
 // =========================
 // GEMINI WORKER
@@ -268,6 +276,7 @@ loadUsage();
 
 const getAIReply = createGeminiClient({
   workerUrl,
+  character: HISTORY_CHARACTER,
 
   getSystemPrompt: () => {
     const memories = loadMemories();
@@ -313,7 +322,9 @@ initChat({
   playVoice,
   handleLocalCommand,
   showEsReply,
-  chatHistory
+  chatHistory,
+  character: HISTORY_CHARACTER,
+  characterName: HISTORY_CHARACTER_NAME
 });
 
 // =========================
@@ -332,7 +343,8 @@ if (savePromptButton) {
     SYSTEM_PROMPT = newPrompt;
 
     saveSystemPrompt(SYSTEM_PROMPT, CURRENT_CHARACTER);
-    updateHistoryPrompt(chatHistory, SYSTEM_PROMPT);
+    updateHistoryPrompt(
+      chatHistory, SYSTEM_PROMPT, HISTORY_CHARACTER);
 
     promptStatus.textContent =
       `${getCharacterName(CURRENT_CHARACTER)}の設定を保存したよ！次の返事から反映されます。`;
@@ -350,7 +362,8 @@ if (resetPromptButton) {
     promptEditor.value = SYSTEM_PROMPT;
 
     saveSystemPrompt(SYSTEM_PROMPT, CURRENT_CHARACTER);
-    updateHistoryPrompt(chatHistory, SYSTEM_PROMPT);
+    updateHistoryPrompt(
+      chatHistory, SYSTEM_PROMPT, HISTORY_CHARACTER);
 
     promptStatus.textContent =
       "初期設定に戻したよ！";
@@ -363,12 +376,14 @@ if (resetPromptButton) {
 
 if (resetButton) {
   resetButton.addEventListener("click", () => {
+    // リセットは今のキャラの履歴だけ
     resetChatHistory({
       chatHistory,
       systemPrompt: SYSTEM_PROMPT,
       messages,
       closeSettings,
-      input
+      input,
+      character: HISTORY_CHARACTER
     });
 
     clearEsReply();
@@ -582,7 +597,7 @@ const memorySuggestionList =
 function renderMemorySuggestions() {
   if (!memorySuggestionList) return;
 
-  const suggestions = loadMemorySuggestions();
+  const suggestions = loadMemorySuggestions(HISTORY_CHARACTER);
 
   memorySuggestionList.innerHTML = "";
 
@@ -610,7 +625,7 @@ function renderMemorySuggestions() {
 
     saveButton.addEventListener("click", () => {
       addMemory(suggestion);
-      removeMemorySuggestion(index);
+      removeMemorySuggestion(index, HISTORY_CHARACTER);
       renderMemories();
       renderMemorySuggestions();
 
@@ -625,7 +640,7 @@ function renderMemorySuggestions() {
     deleteButton.className = "settings-button-wide danger";
 
     deleteButton.addEventListener("click", () => {
-      removeMemorySuggestion(index);
+      removeMemorySuggestion(index, HISTORY_CHARACTER);
       renderMemorySuggestions();
     });
 
@@ -650,7 +665,7 @@ import("./blink.js?v=2160")
     console.warn("瞬きを読み込めませんでした:", error);
   });
 
-import("./parts-player.js?v=1800")
+import("./parts-player.js?v=1900")
   .then(({ initPartsPlayer }) => initPartsPlayer())
   .catch(() => {});
 
