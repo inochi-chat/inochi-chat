@@ -669,7 +669,7 @@ import("./blink.js?v=2160")
     console.warn("瞬きを読み込めませんでした:", error);
   });
 
-import("./parts-player.js?v=2200")
+import("./parts-player.js?v=2300")
   .then(({ initPartsPlayer }) => initPartsPlayer())
   .catch(() => {});
 
