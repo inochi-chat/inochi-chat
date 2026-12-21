@@ -1,11 +1,12 @@
 
-import { saveChatHistory } from "./history.js";
+import { saveChatHistory } from "./history.js?v=1900";
 
 export function createGeminiClient({
   workerUrl,
   getSystemPrompt,
   chatHistory,
-  voiceToggle
+  voiceToggle,
+  character
 }) {
   async function getAIReply(text) {
     chatHistory.push({
@@ -13,7 +14,7 @@ export function createGeminiClient({
       content: text
     });
 
-    saveChatHistory(chatHistory);
+    saveChatHistory(chatHistory, character);
 
     try {
       const response = await fetch(workerUrl, {
@@ -62,7 +63,7 @@ export function createGeminiClient({
         content: reply
       });
 
-      saveChatHistory(chatHistory);
+      saveChatHistory(chatHistory, character);
 
       window.dispatchEvent(
         new Event("inochi-usage-updated")
