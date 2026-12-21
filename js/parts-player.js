@@ -82,13 +82,21 @@ let PARTS = CFG.parts;
 let DRAW_ORDER = [];
 
 // まつ毛は白目・虹彩の上に描く（見えなくならないように）
+// 表情差分の口（expr-smile / expr-closed-mouth）は口パーツと
+// 一緒に描くので通常の順番には入れず、閉じ目差分だけ
+// まつ毛と同じ位置（前髪の下）に入れる
 function buildDrawOrder(parts) {
-  const order = parts.filter(part => !part.name.startsWith("eyelash"));
+  const isOverlay = part => part.name.startsWith("eyelash")
+    || part.name.startsWith("expr-eye-");
+  const order = parts.filter(part =>
+    !isOverlay(part)
+    && part.name !== "expr-smile"
+    && part.name !== "expr-closed-mouth");
   const index = order.findIndex(part => part.name === "front hair");
   order.splice(
     index < 0 ? order.length : index,
     0,
-    ...parts.filter(part => part.name.startsWith("eyelash"))
+    ...parts.filter(isOverlay)
   );
   return order;
 }
@@ -162,11 +170,12 @@ function canonicalPartName(part) {
     ["mouth", ["mouth", "lip", "口"]],
     ["handwear", ["handwear", "glove", "手袋", "袖"]],
     ["bottomwear", ["bottomwear", "スカート", "下半身の服"]],
-    ["legwear", ["legwear", "靴下", "タイツ"]],
+    ["legwear", ["legwear", "靴下", "タイツ", "leg", "脚"]],
     ["footwear", ["footwear", "shoe", "靴"]],
     ["headwear", ["headwear", "earwear", "neckwear", "hat", "帽子", "髪飾り"]],
     ["topwear", ["topwear", "cloth", "dress", "shirt", "上半身の服", "服"]],
     ["ears", ["ears", "ear", "耳"]],
+    ["cat", ["cat", "猫", "ねこ"]],
     ["neck", ["neck", "首"]],
     ["face", ["face", "skin", "顔"]]
   ];
@@ -262,7 +271,33 @@ async function buildCustomCharacter(data) {
     throw new Error("表示できるパーツがありませんでした");
   }
 
-  const images = await Promise.all(visibleParts.map(part =>
+  // 表情差分（非表示で入っている口・閉じ目）も読み込む。
+  // 既知の名前だけを拾い、顔より大きいもの（表情ヘッド等）は
+  // 誤って重ねないよう除外する
+  const facePart = visibleParts.find(part =>
+    canonicalPartName(part) === "face");
+  const expressionKinds = {
+    "expression:smile": "expr-smile",
+    "expression:closed-mouth": "expr-closed-mouth",
+    "expression:closed-l": "expr-eye-l",
+    "expression:closed-r": "expr-eye-r"
+  };
+  const expressionParts = data.parts.filter(part => {
+    const kind = expressionKinds[
+      String(part?.name || "").trim().toLowerCase()];
+    if (!kind || !data.assets[part.assetIndex]?.data
+        || !(part.width > 0) || !(part.height > 0)) return false;
+    if (facePart && (part.width > facePart.width * 0.75
+        || part.height > facePart.height * 0.65)) return false;
+    return true;
+  }).map(part => ({
+    ...part,
+    expressionName: expressionKinds[
+      String(part.name).trim().toLowerCase()]
+  }));
+  const allParts = [...visibleParts, ...expressionParts];
+
+  const images = await Promise.all(allParts.map(part =>
     loadImageFromDataUrl(data.assets[part.assetIndex].data)
   ));
 
@@ -276,8 +311,8 @@ async function buildCustomCharacter(data) {
   const viewW = Math.max(1, Math.round(maxX - minX));
   const viewH = Math.max(1, Math.round(maxY - minY));
 
-  const parts = visibleParts.map((part, index) => ({
-    name: canonicalPartName(part),
+  const parts = allParts.map((part, index) => ({
+    name: part.expressionName || canonicalPartName(part),
     x: (part.x || 0) - minX,
     y: (part.y || 0) - minY,
     w: part.width,
@@ -290,8 +325,11 @@ async function buildCustomCharacter(data) {
     ax: 0, ay: 0
   }));
 
-  // アトラスへ棚詰め（閉じ口の絵も一緒に描く）
-  const mouth = parts.find(part => part.name === "mouth");
+  // アトラスへ棚詰め（本物の閉じ口差分が無いときだけ
+  // 手描きの閉じ口の絵も一緒に描く）
+  const mouth = parts.some(part => part.name === "expr-closed-mouth")
+    ? null
+    : parts.find(part => part.name === "mouth");
   const items = parts.map(part => ({
     w: Math.ceil(part.w), h: Math.ceil(part.h), part
   }));
@@ -347,6 +385,22 @@ async function buildCustomCharacter(data) {
   const face = parts.find(part => part.name === "face");
   const neck = parts.find(part => part.name === "neck");
   const hasTail = parts.some(part => part.name === "tail");
+  // 全身表示: chat.display.fullBody が付いているか、足元に猫パーツが
+  // あるキャラは、上半身構図だと猫が画面の下に切れてしまうので
+  // 全身が入る構図で表示する（既に読み込み済みのキャラにも効く）。
+  // スタジオで書き出し直すと fullBody が落ちることがあるので、
+  // 縦長で顔が小さい（＝全身が入っている）キャラや、足パーツが
+  // 一番下まであるキャラも全身として扱う
+  const faceForScale = parts.find(part => part.name === "face");
+  const looksFullBody = viewH / viewW >= 1.6
+    && faceForScale && faceForScale.h / viewH <= 0.16;
+  const hasFeetAndLegs =
+    parts.some(part => part.name.startsWith("footwear"))
+    && parts.some(part => part.name.startsWith("legwear"));
+  const fullBody = data.chat?.display?.fullBody === true
+    || parts.some(part => part.name === "cat")
+    || looksFullBody
+    || (hasFeetAndLegs && viewH / viewW >= 1.35);
   const centerX = face ? face.x + face.w / 2 : viewW / 2;
   const neckY = neck ? neck.y + neck.h * 0.25
     : face ? face.y + face.h : viewH * 0.22;
@@ -364,8 +418,9 @@ async function buildCustomCharacter(data) {
     feetY: viewH - 8,
     waistY: viewH * 0.55,
     displayScale: Math.max(1, Math.min(2.2, 1280 / viewH)),
-    displayX: 0.04,
+    displayX: fullBody ? 0.02 : 0.04,
     bottomY: viewH * 0.58,
+    fullBody,
     closedMouth,
     motion: {
       earTwitch: hasTail,
@@ -595,6 +650,7 @@ export async function initPartsPlayer() {
     eyeOpen: 1,       // ParamEyeOpen まばたき 1=開 0=閉
     mouthOpen: 0,     // ParamMouthOpenY 口の開き
     mouthForm: 0,     // 閉じ口→開き口の切り替え 0..1
+    smileForm: 0,     // 笑顔の口差分への切り替え 0..1
     hairSway: 0,      // 髪の遅れ（ばね）
     backHairSway: 0,
     bodySway: 0,      // 体重移動
@@ -1026,6 +1082,14 @@ export async function initPartsPlayer() {
         dx += Math.cos(t * 1.15 - along * 2.4) * 2.2 * along;
       }
 
+      // 黒猫：座ったまま小さく呼吸して、たまに首をかしげる程度に
+      if (name === "cat" && !reduced) {
+        const baseY = part.y + part.h;
+        const up = clamp01((baseY - y) / part.h);
+        dy -= Math.sin(t * 1.6) * 1.1 * up;
+        dx += Math.sin(t * 0.55 + 1.2) * 1.6 * up * up;
+      }
+
       // 眉：話し中は少し上がり、考え中は少し寄る
       if (name.startsWith("eyebrow")) {
         dy += state === "speaking" ? -0.8
@@ -1041,14 +1105,14 @@ export async function initPartsPlayer() {
       // まばたき：目の中心へ向けて縦に潰れる（まつ毛も一緒に残る）
       if (
         name.startsWith("eyelash") || name.startsWith("eyewhite")
-        || name.startsWith("irides")
+        || name.startsWith("irides") || name.startsWith("expr-eye-")
       ) {
         const eyeCenterY = part.y + part.h / 2;
         dy += (eyeCenterY - y) * (1 - param.eyeOpen) * 0.92;
       }
 
       // 口：上唇を固定して下側だけ少し開く
-      if (name === "mouth") {
+      if (name === "mouth" || name === "expr-smile") {
         dy += Math.max(0, y - (part.y + 2)) * param.mouthOpen * 0.34;
       }
 
@@ -1165,18 +1229,32 @@ export async function initPartsPlayer() {
     param.mouthOpen += (mouthTarget - param.mouthOpen) * 0.35;
     const formTarget = (speaking || state === "speaking") ? 1 : 0;
     param.mouthForm += (formTarget - param.mouthForm) * 0.18;
+    const smileTarget =
+      expression === "smile" && performance.now() < expressionUntil
+        ? 1 : 0;
+    param.smileForm += (smileTarget - param.smileForm) * 0.12;
 
-    // 描画範囲（上半身・右寄せの構図）
-    const scale =
+    // 描画範囲（通常は上半身・右寄せ、全身キャラは足元まで入れる）
+    let scale =
       Math.min(canvas.width / CFG.viewW, canvas.height / CFG.viewH)
       * CFG.displayScale
       * (1 + param.lean * 0.025);
-    const offsetX =
+    let offsetX =
       (canvas.width - CFG.viewW * scale) / 2
       + canvas.width * CFG.displayX;
-    const offsetY =
+    let offsetY =
       canvas.height - CFG.bottomY * scale
       - keyboardLift * (canvas.height / window.innerHeight);
+    if (CFG.fullBody) {
+      // 全身が画面の約88%の高さに収まり、足元が入力欄の上に来る構図
+      scale =
+        Math.min(canvas.width / CFG.viewW, canvas.height / CFG.viewH)
+        * 0.88 * (1 + param.lean * 0.025);
+      offsetX = (canvas.width - CFG.viewW * scale) / 2
+        + canvas.width * CFG.displayX;
+      offsetY = canvas.height * 0.92 - CFG.viewH * scale
+        - keyboardLift * (canvas.height / window.innerHeight);
+    }
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
@@ -1193,18 +1271,50 @@ export async function initPartsPlayer() {
       return;
     }
     const warp = makeWarp(now);
+    const exprPart = name => PARTS.find(part => part.name === name);
     for (const part of DRAW_ORDER) {
-      if (part.name === "mouth" && CFG.closedMouth) {
-        // 閉じ口と開き口をクロスフェード
-        drawPartMesh(
-          part, warp, 1 - param.mouthForm,
-          CFG.closedMouth[0], CFG.closedMouth[1]
-        );
-        if (param.mouthForm > 0.01) {
-          drawPartMesh(part, warp, param.mouthForm);
+      if (part.name.startsWith("expr-eye-")) {
+        // 閉じ目差分：まばたき・笑顔で目が閉じるほど濃く出す
+        const closed = clamp01((0.55 - param.eyeOpen) / 0.55);
+        if (closed > 0.01) drawPartMesh(part, warp, closed);
+      } else if (part.name === "mouth") {
+        // 普段は閉じ口、笑顔では笑顔の口、話すときは開き口。
+        // 本物の差分があればそれを使い、無ければ手描きの閉じ口
+        const closedPart = exprPart("expr-closed-mouth");
+        const smilePart = exprPart("expr-smile");
+        const smileAlpha = smilePart
+          ? param.smileForm * (1 - param.mouthForm) : 0;
+        const closedAlpha =
+          (1 - param.mouthForm) * (1 - (smilePart ? param.smileForm : 0));
+        if (closedAlpha > 0.01) {
+          if (closedPart) {
+            drawPartMesh(closedPart, warp, closedAlpha);
+          } else if (CFG.closedMouth) {
+            drawPartMesh(
+              part, warp, closedAlpha,
+              CFG.closedMouth[0], CFG.closedMouth[1]
+            );
+          }
+        }
+        if (smileAlpha > 0.01) {
+          drawPartMesh(smilePart, warp, smileAlpha);
+        }
+        if (param.mouthForm > 0.01 || (!closedPart && !CFG.closedMouth)) {
+          drawPartMesh(part, warp, Math.max(param.mouthForm, 0.01));
         }
       } else {
         drawPartMesh(part, warp);
+      }
+    }
+    // 口パーツ自体が無いキャラでも、差分だけあれば出す
+    if (!PARTS.some(part => part.name === "mouth")) {
+      const closedPart = exprPart("expr-closed-mouth");
+      const smilePart = exprPart("expr-smile");
+      if (smilePart && param.smileForm > 0.01) {
+        drawPartMesh(smilePart, warp, param.smileForm);
+      }
+      if (closedPart && param.smileForm < 0.99) {
+        drawPartMesh(closedPart, warp, 1 - param.smileForm);
       }
     }
 
