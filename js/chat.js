@@ -1,4 +1,6 @@
 
+import { saveChatHistory } from "./history.js?v=1900";
+
 export function initChat({
   input,
   send,
@@ -8,7 +10,9 @@ export function initChat({
   playVoice,
   showEsReply,
   handleLocalCommand,
-  chatHistory
+  chatHistory,
+  character,
+  characterName = "エス"
 }) {
   function addMessage(text, user) {
     const message = document.createElement("div");
@@ -16,7 +20,7 @@ export function initChat({
 
     const name = document.createElement("div");
     name.className = "message-name";
-    name.textContent = user ? "あなた" : "エス";
+    name.textContent = user ? "あなた" : characterName;
 
     const bubble = document.createElement("div");
     bubble.className = "bubble";
@@ -62,6 +66,12 @@ export function initChat({
 
       if (localReply) {
         thinking.style.display = "none";
+        // ローカル返答も今のキャラの履歴に残す
+        chatHistory.push(
+          { role: "user", content: text },
+          { role: "assistant", content: localReply }
+        );
+        saveChatHistory(chatHistory, character);
         showEsReply(localReply);
         addMessage(localReply, false);
         return;
