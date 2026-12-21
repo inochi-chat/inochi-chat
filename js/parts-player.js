@@ -400,10 +400,11 @@ async function buildCustomCharacter(data, overrides = {}) {
   const hasFeetAndLegs =
     parts.some(part => part.name.startsWith("footwear"))
     && parts.some(part => part.name.startsWith("legwear"));
-  const fullBody = data.chat?.display?.fullBody === true
+  const fullBody = !overrides.upperBody
+    && (data.chat?.display?.fullBody === true
     || parts.some(part => part.name === "cat")
     || looksFullBody
-    || (hasFeetAndLegs && viewH / viewW >= 1.35);
+    || (hasFeetAndLegs && viewH / viewW >= 1.35));
   const centerX = face ? face.x + face.w / 2 : viewW / 2;
   const neckY = neck ? neck.y + neck.h * 0.25
     : face ? face.y + face.h : viewH * 0.22;
@@ -420,10 +421,11 @@ async function buildCustomCharacter(data, overrides = {}) {
     centerX, neckY, headTopY,
     feetY: viewH - 8,
     waistY: viewH * 0.55,
-    displayScale: Math.max(1, Math.min(2.2, 1280 / viewH)),
+    displayScale: overrides.displayScale
+      ?? Math.max(1, Math.min(2.2, 1280 / viewH)),
     displayX: overrides.displayX ?? 0,
     fullBodyScale: overrides.fullBodyScale ?? 0.88,
-    bottomY: viewH * 0.58,
+    bottomY: overrides.bottomY ?? viewH * 0.58,
     fullBody,
     closedMouth,
     motion: {
@@ -462,11 +464,14 @@ export async function initPartsPlayer() {
     // （ボタンは下部メニューなので顔に被らない）。
     try {
       const response = await fetch(
-        "assets/hanabi-natural.inochi.json?v=2000");
+        "assets/hanabi-natural.inochi.json?v=2100");
       if (!response.ok) throw new Error("花火モデルを取得できませんでした");
+      // 花火は大きく右寄せ・上半身構図（黒猫は画面外でOK）
       CFG = await buildCustomCharacter(await response.json(), {
-        displayX: 0,
-        fullBodyScale: 0.88
+        displayX: 0.06,
+        displayScale: 1.85,
+        bottomY: 640,
+        upperBody: true
       });
     } catch (error) {
       console.warn("花火モデルを読み込めませんでした:", error);
