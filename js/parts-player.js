@@ -28,7 +28,7 @@ const STUDIO_URL = "https://inochi-chat.github.io/inochi-studio/live2d/";
 const CHARACTERS = {
   es: {
     type: "hq",
-    src: "es_hq.png?v=1127",
+    src: "es_hq.png?v=2500",
     viewW: 1229, viewH: 2048,
     centerX: 616, neckY: 520, feetY: 1980, headTopY: 16,
     waistY: 1100,
@@ -50,7 +50,7 @@ const CHARACTERS = {
   // 花火モデルの読み込みに失敗したときの予備（大きなイラスト）
   maru: {
     type: "hq",
-    src: "hanabi_hq.jpg?v=1127",
+    src: "hanabi_hq.jpg?v=2500",
     featherEdges: true, // 花の背景込みの四角い絵なので四辺をぼかす
     viewW: 1546, viewH: 2554,
     centerX: 784, neckY: 1330, feetY: 2450, headTopY: 0,
@@ -93,8 +93,12 @@ let DRAW_ORDER = [];
 function buildDrawOrder(parts) {
   const isOverlay = part => part.name.startsWith("eyelash")
     || part.name.startsWith("expr-eye-");
+  // 笑顔・閉じ口の差分は口と一緒に描く。クリップ用マスク専用
+  // パーツは描かない。その他の表情差分（expr-angry 等）は
+  // 元の重なり順のまま、感情が合うときだけ出す
   const order = parts.filter(part =>
-    !isOverlay(part)
+    !part.maskOnly
+    && !isOverlay(part)
     && part.name !== "expr-smile"
     && part.name !== "expr-closed-mouth");
   const index = order.findIndex(part => part.name === "front hair");
@@ -154,6 +158,758 @@ async function idbDelete(key) {
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
   });
+}
+
+// ---------- 表情・口パクの共有状態 ----------
+// features-all.js / voice.js から呼ばれる。プレイヤー初期化前に
+// 呼ばれても取りこぼさないよう、モジュール読み込み時に公開する。
+const clamp01 = value => Math.max(0, Math.min(1, value));
+const EMOTION_NAMES = [
+  "normal", "smile", "sad", "surprise", "angry", "shy", "love"
+];
+
+function normalizeExpression(value) {
+  const raw = String(value || "").trim().toLowerCase();
+  const aliases = {
+    happy: "smile", joy: "smile", joyful: "smile",
+    "笑顔": "smile", "喜び": "smile", "嬉しい": "smile",
+    sadness: "sad", cry: "sad", crying: "sad",
+    "悲しみ": "sad", "悲しい": "sad",
+    surprised: "surprise", shock: "surprise", shocked: "surprise",
+    "驚き": "surprise", "びっくり": "surprise",
+    anger: "angry", mad: "angry", "怒り": "angry", "怒": "angry",
+    embarrassed: "shy", blush: "shy", bashful: "shy",
+    "照れ": "shy", "恥ずかしい": "shy",
+    heart: "love", affection: "love",
+    "愛": "love", "大好き": "love",
+    neutral: "normal", none: "normal", "通常": "normal"
+  };
+  if (EMOTION_NAMES.includes(raw)) return raw;
+  return aliases[raw] || "normal";
+}
+
+let expression = "normal";
+let expressionStartedAt = 0;
+let expressionUntil = 0;
+let speaking = false;
+// 音声解析からの口の開き具合 0..1。null = 解析なし（従来の口パク）
+let mouthLevel = null;
+let mouthLevelAt = 0;
+
+window.setExpression = value => {
+  expression = normalizeExpression(value);
+  const now = performance.now();
+  expressionStartedAt = now;
+  expressionUntil = expression === "normal" ? 0 : now + 6000;
+};
+window.setEsSpeaking = value => { speaking = !!value; };
+window.setMouthLevel = value => {
+  if (value === null || value === undefined
+      || !Number.isFinite(Number(value))) {
+    mouthLevel = null;
+    return;
+  }
+  mouthLevel = clamp01(Number(value));
+  mouthLevelAt = performance.now();
+};
+
+// 動きプリセット用の減衰エンベロープ（約2.8秒で消える）
+function emotionEnvelope(now) {
+  if (expression === "normal" || now >= expressionUntil) return 0;
+  const elapsed = now - expressionStartedAt;
+  if (elapsed < 0 || elapsed > 2800) return 0;
+  return Math.min(1, elapsed / 160) * Math.exp(-elapsed / 950);
+}
+
+// 表情差分・目の形用の強さ（表情が続く間は保ち、最後にフェード）
+function emotionFaceStrength(now) {
+  if (expression === "normal" || now >= expressionUntil) return 0;
+  const fadeIn = (now - expressionStartedAt) / 200;
+  const fadeOut = (expressionUntil - now) / 600;
+  return clamp01(Math.min(fadeIn, fadeOut));
+}
+
+// 感情ごとの動きプリセット。env は emotionEnvelope の値。
+// dx/dy/headTilt/bodyTilt はモデル座標、browDy/browDx は眉の移動量。
+function emotionPreset(name, elapsed, env) {
+  const preset = {
+    dx: 0, dy: 0, headTilt: 0, bodyTilt: 0,
+    browDy: 0, browDx: 0, eyeOpenCap: null,
+    gazeY: null, mouthOpen: 0
+  };
+  if (!env) return preset;
+  const hop = Math.sin(Math.min(1, elapsed / 650) * Math.PI);
+  switch (name) {
+    case "smile":
+      preset.dy = -hop * 8 * env;
+      preset.headTilt = 0.035 * env;
+      preset.bodyTilt = 0.012 * env;
+      preset.browDy = -1.2 * env;
+      preset.eyeOpenCap = 0.18;
+      break;
+    case "sad":
+      preset.dy = 5 * env;
+      preset.headTilt = -0.03 * env;
+      preset.bodyTilt = -0.01 * env;
+      preset.browDy = -1.4 * env; // 眉尻が下がり眉頭が上がる近似
+      preset.browDx = 0.8 * env;
+      preset.eyeOpenCap = 0.55;
+      preset.gazeY = 0.45;
+      break;
+    case "surprise":
+      preset.dy = -hop * 11 * env;
+      preset.headTilt = -0.02 * env;
+      preset.browDy = -2.6 * env;
+      preset.eyeOpenCap = 1;
+      preset.mouthOpen = 0.45 * env;
+      break;
+    case "angry":
+      preset.dx = Math.sin(elapsed / 45) * 1.6 * env; // 小刻みな震え
+      preset.dy = 2.5 * env;
+      preset.headTilt = 0.025 * env;
+      preset.bodyTilt = 0.014 * env;
+      preset.browDy = 2.2 * env; // 眉を下げる
+      preset.browDx = 1.6 * env; // 眉を寄せる
+      preset.eyeOpenCap = 0.62;
+      break;
+    case "shy":
+      preset.dx = Math.sin(elapsed / 420) * 3 * env;
+      preset.dy = 4 * env;
+      preset.headTilt = 0.07 * env;
+      preset.bodyTilt = 0.02 * env;
+      preset.browDy = -0.8 * env;
+      preset.eyeOpenCap = 0.45;
+      preset.gazeY = 0.7;
+      break;
+    case "love":
+      preset.dy = -Math.abs(Math.sin(elapsed / 300)) * 6 * env;
+      preset.headTilt = Math.sin(elapsed / 520) * 0.05 * env;
+      preset.bodyTilt = Math.sin(elapsed / 520) * 0.016 * env;
+      preset.browDy = -1.2 * env;
+      preset.eyeOpenCap = 0.3;
+      break;
+    default:
+      break;
+  }
+  return preset;
+}
+
+// パーツ名 "expression:angry" / "expr-angry" 等から表情の種類を取り出す
+function expressionKindFromName(name) {
+  const raw = String(name || "").trim().toLowerCase();
+  const match = raw.match(/^(?:expression|expr)[:\-_](.+)$/);
+  if (!match) return null;
+  const kind = match[1].trim().replace(/\s+/g, "-");
+  const aliases = {
+    happy: "smile", joy: "smile",
+    closedmouth: "closed-mouth", "closed-mouth": "closed-mouth",
+    "closed-eye-l": "closed-l", "closed-eye-r": "closed-r",
+    sadness: "sad", crying: "sad",
+    surprised: "surprise", shock: "surprise",
+    anger: "angry", mad: "angry",
+    embarrassed: "shy", blush: "shy",
+    heart: "love", neutral: "normal"
+  };
+  return aliases[kind] || kind;
+}
+
+// ---------- スタジオのアニメーション再生 ----------
+// inochi-studio の書き出し（animations / parameters / bindings /
+// meshes / deformers / physics / expressions）をチャット側でも再生する。
+// 値は「書き出し時の姿（base）からの差分」としてパーツへ適用するので、
+// 既存のアイドルモーション（呼吸・首かしげ等）と重ねて使える。
+// 回転はスタジオ側の単位（度）をラジアンへ直してから使う。
+
+function cloneStudioValue(value) {
+  try {
+    return JSON.parse(JSON.stringify(value ?? null));
+  } catch (error) {
+    return null;
+  }
+}
+
+function studioCollection(data, key) {
+  const top = data?.[key];
+  const chat = data?.chat?.[key];
+  if (Array.isArray(top) && top.length) return top;
+  if (Array.isArray(chat) && chat.length) return chat;
+  if (Array.isArray(top)) return top;
+  if (Array.isArray(chat)) return chat;
+  if (top && typeof top === "object") return [top];
+  if (chat && typeof chat === "object") return [chat];
+  return [];
+}
+
+// data（と data.chat.*）からスタジオ再生用データをそろえる。
+// physics はスタジオではパーツごとの part.physics に入るので、
+// トップレベルに無ければそこから集める。
+function buildStudioData(data, origin = { minX: 0, minY: 0 }) {
+  const pick = key => cloneStudioValue(studioCollection(data, key)) || [];
+
+  let physics = pick("physics");
+  // { partId: {...} } 形式のマップにも対応する
+  if (physics.length === 1 && physics[0] && !physics[0].partId
+      && !physics[0].targetId
+      && Object.values(physics[0]).some(
+        value => value && typeof value === "object")) {
+    physics = Object.entries(physics[0])
+      .filter(([, value]) => value && typeof value === "object")
+      .map(([partId, value]) => ({ partId, ...value }));
+  }
+  physics = physics
+    .filter(entry => entry && typeof entry === "object")
+    .map(entry => ({
+      ...entry,
+      partId: entry.partId || entry.targetId || null
+    }));
+  const physicsPartIds = new Set(physics.map(entry => entry.partId));
+  for (const part of data?.parts || []) {
+    if (part?.id && part.physics && typeof part.physics === "object"
+        && !physicsPartIds.has(part.id)) {
+      physics.push({
+        partId: part.id,
+        ...(cloneStudioValue(part.physics) || {})
+      });
+      physicsPartIds.add(part.id);
+    }
+  }
+
+  return {
+    animations: pick("animations"),
+    parameters: pick("parameters"),
+    bindings: pick("bindings"),
+    meshes: pick("meshes"),
+    deformers: pick("deformers"),
+    physics,
+    expressions: pick("expressions"),
+    origin: { minX: origin.minX || 0, minY: origin.minY || 0 }
+  };
+}
+
+// キーフレーム補間（スタジオの linear/hold/bezier/ease 系＋
+// step/smooth という別名にも対応）
+function interpolateTrackValue(track, time, fallback = 0) {
+  const frames = (track?.keyframes || [])
+    .filter(frame => frame
+      && Number.isFinite(Number(frame.time))
+      && Number.isFinite(Number(frame.value)))
+    .map(frame => ({
+      time: Number(frame.time),
+      value: Number(frame.value),
+      interpolation: frame.interpolation
+    }))
+    .sort((a, b) => a.time - b.time);
+  if (!frames.length) return fallback;
+  if (time <= frames[0].time) return frames[0].value;
+  const last = frames[frames.length - 1];
+  if (time >= last.time) return last.value;
+  for (let i = 0; i < frames.length - 1; i++) {
+    const start = frames[i];
+    const end = frames[i + 1];
+    if (time < start.time || time > end.time) continue;
+    const span = end.time - start.time;
+    if (span <= 0) return end.value;
+    const t = clamp01((time - start.time) / span);
+    const type = String(
+      start.interpolation || track.interpolation || "linear"
+    ).toLowerCase();
+    let eased = t;
+    if (type === "step" || type === "hold") eased = 0;
+    else if (type === "smooth" || type === "bezier"
+        || type === "ease-in-out" || type === "ease") {
+      eased = t * t * (3 - 2 * t);
+    } else if (type === "ease-in") eased = t * t;
+    else if (type === "ease-out") eased = 1 - (1 - t) * (1 - t);
+    return start.value + (end.value - start.value) * eased;
+  }
+  return fallback;
+}
+
+// パラメータ→プロパティの対応付け（input/output の範囲変換）
+function studioBindingValue(binding, parameterValue) {
+  if (!binding || !Number.isFinite(parameterValue)) return null;
+  const inputMin = Number(binding.inputMin ?? binding.input?.[0]
+    ?? binding.min);
+  const inputMax = Number(binding.inputMax ?? binding.input?.[1]
+    ?? binding.max);
+  const outputMin = Number(binding.outputMin ?? binding.output?.[0] ?? 0);
+  const outputMax = Number(binding.outputMax ?? binding.output?.[1] ?? 1);
+  if (![inputMin, inputMax, outputMin, outputMax].every(Number.isFinite)
+      || inputMax <= inputMin) {
+    return null;
+  }
+  const ratio = clamp01((parameterValue - inputMin) / (inputMax - inputMin));
+  return outputMin + ratio * (outputMax - outputMin);
+}
+
+// チャット側のアイドル状態を、よくある標準パラメータへ流し込む。
+// これでスタジオで付けた ParamBreath 等の連動がそのまま生きる。
+function standardParameterDrive(parameter, drive) {
+  if (!drive) return undefined;
+  const key = `${parameter.id || ""} ${parameter.name || ""}`.toLowerCase();
+  if (/mouthopen|口の開閉|口開/.test(key)) return drive.mouthOpen;
+  if (/mouthform|口角|口の形/.test(key)) return drive.mouthForm;
+  if (/eyeballx|視線x|視線横/.test(key)) return drive.eyeBallX;
+  if (/eyebally|視線y|視線縦/.test(key)) return drive.eyeBallY;
+  if (/eyelopen|eye.*left|左目/.test(key)) return drive.eyeOpen;
+  if (/eyeropen|eye.*right|右目/.test(key)) return drive.eyeOpen;
+  if (/breath|呼吸/.test(key)) return drive.breath;
+  if (/anglez|首かしげ|角度z|頭の傾き/.test(key)) return drive.angleZDeg;
+  if (/hairsway|髪/.test(key)) return drive.hairSway;
+  if (/eartwitch|耳/.test(key)) return drive.earTwitch;
+  if (/tailsway|しっぽ|尻尾/.test(key)) return drive.tailSway;
+  if (/sleevesway|袖/.test(key)) return drive.sleeveSway;
+  return undefined;
+}
+
+function studioPivotForPart(part) {
+  const name = part.name || "";
+  if (name === "tail") return [part.x, part.y + part.h / 2];
+  if (name.startsWith("ears")) return [part.x + part.w / 2, part.y + part.h];
+  if (name.includes("hair") || name.startsWith("handwear")
+      || name === "bottomwear" || name.startsWith("headwear")) {
+    return [part.x + part.w / 2, part.y];
+  }
+  return [part.x + part.w / 2, part.y + part.h / 2];
+}
+
+// 頂点オフセットの場（メッシュ／ワープ）を作る。
+// 格子として読めれば双線形、読めなければ距離重みで補間する。
+function makeVertexField(rect, points, columns = 0, rows = 0) {
+  const usable = points.filter(point =>
+    Number.isFinite(point.u) && Number.isFinite(point.v));
+  if (!usable.length) return null;
+  const maxOffset = Math.max(
+    ...usable.map(point => Math.hypot(point.dx, point.dy)));
+  if (maxOffset < 0.01) return null;
+
+  let grid = null;
+  let cols = columns;
+  let rowsCount = rows;
+  if (cols > 0 && rowsCount > 0
+      && usable.length === (cols + 1) * (rowsCount + 1)) {
+    grid = usable;
+  } else {
+    const us = [...new Set(usable.map(
+      point => Math.round(point.u * 10000) / 10000))].sort((a, b) => a - b);
+    const vs = [...new Set(usable.map(
+      point => Math.round(point.v * 10000) / 10000))].sort((a, b) => a - b);
+    if (us.length > 1 && vs.length > 1
+        && us.length * vs.length === usable.length) {
+      cols = us.length - 1;
+      rowsCount = vs.length - 1;
+      grid = new Array(usable.length);
+      for (const point of usable) {
+        const xi = us.indexOf(Math.round(point.u * 10000) / 10000);
+        const yi = vs.indexOf(Math.round(point.v * 10000) / 10000);
+        grid[yi * us.length + xi] = point;
+      }
+      if (grid.some(point => !point)) grid = null;
+    }
+  }
+  return { ...rect, points: usable, grid, cols, rows: rowsCount };
+}
+
+function studioFieldOffset(field, x, y) {
+  const u = clamp01((x - field.x) / Math.max(1, field.w));
+  const v = clamp01((y - field.y) / Math.max(1, field.h));
+  if (field.grid) {
+    const gx = Math.min(field.cols, u * field.cols);
+    const gy = Math.min(field.rows, v * field.rows);
+    const x0 = Math.min(field.cols - 1, Math.floor(gx));
+    const y0 = Math.min(field.rows - 1, Math.floor(gy));
+    const tx = gx - x0;
+    const ty = gy - y0;
+    const at = (xi, yi) => field.grid[yi * (field.cols + 1) + xi];
+    const tl = at(x0, y0), tr = at(x0 + 1, y0);
+    const bl = at(x0, y0 + 1), br = at(x0 + 1, y0 + 1);
+    return [
+      (tl.dx * (1 - tx) + tr.dx * tx) * (1 - ty)
+        + (bl.dx * (1 - tx) + br.dx * tx) * ty,
+      (tl.dy * (1 - tx) + tr.dy * tx) * (1 - ty)
+        + (bl.dy * (1 - tx) + br.dy * tx) * ty
+    ];
+  }
+  let weightSum = 0, dx = 0, dy = 0;
+  for (const point of field.points) {
+    const dist2 = (point.u - u) ** 2 + (point.v - v) ** 2;
+    const weight = 1 / (dist2 + 0.0001);
+    weightSum += weight;
+    dx += point.dx * weight;
+    dy += point.dy * weight;
+  }
+  return weightSum ? [dx / weightSum, dy / weightSum] : [0, 0];
+}
+
+const STUDIO_PROPERTIES = [
+  "x", "y", "rotation", "scaleX", "scaleY", "opacity", "width", "height"
+];
+
+// スタジオ再生を1フレーム分評価し、パーツID→変換の Map を返す。
+// 変換は { ops, opacity, fields, dx, dy, rotation, scaleX, scaleY }。
+// ops は translate / rotateScale の列で、描画時に順に適用する。
+function evaluateStudioFrame(studio, parts, timeSec, options = {}) {
+  const result = new Map();
+  result.parameterValues = new Map();
+  if (!studio || !Array.isArray(parts) || !parts.length) return result;
+  const origin = studio.origin || { minX: 0, minY: 0 };
+  const reduced = !!options.reduced;
+
+  // --- パラメータ値：初期値 → チャットの標準駆動 → アニメーション
+  //     → 表情プリセット（studio.expressions）の順に上書き／ブレンド
+  const parameters = new Map();
+  for (const parameter of studio.parameters || []) {
+    if (!parameter?.id) continue;
+    const min = Number.isFinite(parameter.min) ? parameter.min : -Infinity;
+    const max = Number.isFinite(parameter.max) ? parameter.max : Infinity;
+    const clampParam = value =>
+      Math.max(min, Math.min(max, value));
+    let value = Number(parameter.defaultValue ?? parameter.value ?? 0);
+    if (!Number.isFinite(value)) value = 0;
+    const driven = standardParameterDrive(parameter, options.drive);
+    if (Number.isFinite(driven)) value = driven;
+    parameters.set(parameter.id, {
+      parameter, value: clampParam(value), clampParam
+    });
+  }
+
+  const partTrackValues = new Map();
+  if (!reduced) {
+    for (const animation of studio.animations || []) {
+      if (!animation || animation.enabled === false
+          || !Array.isArray(animation.tracks)) continue;
+      const duration = Number(animation.duration);
+      if (!Number.isFinite(duration) || duration <= 0) continue;
+      const localTime = animation.loop === false
+        ? Math.min(timeSec, duration)
+        : ((timeSec % duration) + duration) % duration;
+      for (const track of animation.tracks) {
+        if (!track || track.enabled === false) continue;
+        if (track.targetType === "part"
+            || (track.partId && track.property)) {
+          if (!track.partId
+              || !STUDIO_PROPERTIES.includes(track.property)) continue;
+          const part = parts.find(item => item.id === track.partId);
+          const fallback = part?.base?.[track.property] ?? 0;
+          partTrackValues.set(
+            `${track.partId}:${track.property}`,
+            interpolateTrackValue(track, localTime, fallback)
+          );
+        } else {
+          const parameterId = track.parameterId || track.targetId;
+          const entry = parameters.get(parameterId);
+          if (!entry) continue;
+          entry.value = entry.clampParam(interpolateTrackValue(
+            track, localTime, entry.value));
+        }
+      }
+    }
+  }
+
+  // 表情プリセット（パラメータ値の集合）を現在の感情でブレンド
+  const expressionStrength = clamp01(options.expressionStrength || 0);
+  if (expressionStrength > 0 && options.expression
+      && options.expression !== "normal") {
+    const japanese = {
+      smile: "笑顔", sad: "悲し", surprise: "驚き",
+      angry: "怒り", shy: "照れ", love: "愛"
+    }[options.expression];
+    const preset = (studio.expressions || []).find(entry => {
+      const label = `${entry?.id || ""} ${entry?.name || ""}`.toLowerCase();
+      return label.includes(options.expression)
+        || (japanese && label.includes(japanese));
+    });
+    if (preset?.values && typeof preset.values === "object") {
+      for (const [key, rawValue] of Object.entries(preset.values)) {
+        const entry = parameters.get(key)
+          || [...parameters.values()].find(
+            item => item.parameter.name === key);
+        const value = Number(rawValue);
+        if (!entry || !Number.isFinite(value)) continue;
+        entry.value = entry.clampParam(
+          entry.value + (value - entry.value) * expressionStrength);
+      }
+    }
+  }
+  for (const [id, entry] of parameters) {
+    result.parameterValues.set(id, entry.value);
+  }
+
+  // --- バインディング：対象プロパティの現在値を決める
+  const basePropsOf = (item, fallback) => {
+    const base = item?.base || fallback || {};
+    return {
+      x: Number(base.x ?? item?.x ?? 0),
+      y: Number(base.y ?? item?.y ?? 0),
+      width: Number(base.width ?? item?.width ?? 0),
+      height: Number(base.height ?? item?.height ?? 0),
+      rotation: Number(base.rotation ?? item?.rotation ?? 0),
+      scaleX: Number(base.scaleX ?? item?.scaleX ?? 1),
+      scaleY: Number(base.scaleY ?? item?.scaleY ?? 1),
+      opacity: Number(base.opacity ?? item?.opacity ?? 1)
+    };
+  };
+  const partBase = new Map();
+  const partCurrent = new Map();
+  for (const part of parts) {
+    if (!part.id) continue;
+    const base = basePropsOf(part, {
+      x: part.x + origin.minX, y: part.y + origin.minY,
+      width: part.w, height: part.h
+    });
+    partBase.set(part.id, base);
+    partCurrent.set(part.id, { ...base });
+  }
+  const deformers = (studio.deformers || []).filter(item => item?.id);
+  const deformerBase = new Map();
+  const deformerCurrent = new Map();
+  for (const deformer of deformers) {
+    const base = basePropsOf(deformer);
+    deformerBase.set(deformer.id, base);
+    deformerCurrent.set(deformer.id, { ...base });
+  }
+  const meshes = (studio.meshes || []).filter(item => item?.id);
+  const meshShifts = new Map();
+
+  for (const binding of studio.bindings || []) {
+    if (!binding || binding.enabled === false) continue;
+    if (!STUDIO_PROPERTIES.includes(binding.property)) continue;
+    const entry = parameters.get(binding.parameterId);
+    if (!entry) continue;
+    const value = studioBindingValue(binding, entry.value);
+    if (value === null) continue;
+    const targetId = binding.targetId;
+    let targetType = binding.targetType;
+    if (!targetType) {
+      targetType = deformerCurrent.has(targetId) ? "deformer"
+        : meshes.some(mesh => mesh.id === targetId) ? "mesh" : "part";
+    }
+    if (targetType === "part" && partCurrent.has(targetId)) {
+      partCurrent.get(targetId)[binding.property] = value;
+    } else if (targetType === "deformer"
+        && deformerCurrent.has(targetId)) {
+      deformerCurrent.get(targetId)[binding.property] = value;
+    } else if (targetType === "mesh"
+        && (binding.property === "x" || binding.property === "y")) {
+      const shift = meshShifts.get(targetId) || { x: 0, y: 0 };
+      const baseValue = Number(
+        binding.meshBaseValue ?? binding.outputMin ?? 0);
+      shift[binding.property] += value - (Number.isFinite(baseValue)
+        ? baseValue : 0);
+      meshShifts.set(targetId, shift);
+    }
+  }
+  // パーツ直接のアニメーショントラックが最優先
+  for (const [key, value] of partTrackValues) {
+    const separator = key.lastIndexOf(":");
+    const partId = key.slice(0, separator);
+    const property = key.slice(separator + 1);
+    if (partCurrent.has(partId) && Number.isFinite(value)) {
+      partCurrent.get(partId)[property] = value;
+    }
+  }
+
+  // --- 物理（ばね揺れ）の準備
+  const physicsEntries = (studio.physics || []).filter(
+    entry => entry && entry.enabled !== false);
+  const physicsByPart = new Map();
+  for (const entry of physicsEntries) {
+    if (entry.partId) physicsByPart.set(entry.partId, entry);
+  }
+  const physicsState = options.physicsState instanceof Map
+    ? options.physicsState : new Map();
+  const dt = Math.max(0.001, Math.min(0.05, options.dt || 1 / 60));
+
+  const ratio = (current, base) =>
+    Number.isFinite(current) && Number.isFinite(base) && base !== 0
+      ? current / base : 1;
+
+  for (const part of parts) {
+    if (!part.id) continue;
+    const transform = {
+      ops: [], fields: [], opacity: 1,
+      dx: 0, dy: 0, rotation: 0, scaleX: 1, scaleY: 1
+    };
+    const pushTranslate = (dx, dy) => {
+      if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return;
+      transform.ops.push({ type: "translate", dx, dy });
+      transform.dx += dx;
+      transform.dy += dy;
+    };
+    const pushRotateScale = (pivotX, pivotY, rotation, scaleX, scaleY) => {
+      if (Math.abs(rotation) < 0.00001
+          && Math.abs(scaleX - 1) < 0.00001
+          && Math.abs(scaleY - 1) < 0.00001) return;
+      transform.ops.push({
+        type: "rotateScale", pivotX, pivotY, rotation, scaleX, scaleY
+      });
+      transform.rotation += rotation;
+      transform.scaleX *= scaleX;
+      transform.scaleY *= scaleY;
+    };
+
+    // パーツ自身のプロパティ差分
+    const base = partBase.get(part.id);
+    const current = partCurrent.get(part.id);
+    if (base && current) {
+      pushRotateScale(
+        part.x + part.w / 2, part.y + part.h / 2,
+        (current.rotation - base.rotation) * Math.PI / 180,
+        ratio(current.scaleX, base.scaleX)
+          * ratio(current.width, base.width),
+        ratio(current.scaleY, base.scaleY)
+          * ratio(current.height, base.height)
+      );
+      pushTranslate(current.x - base.x, current.y - base.y);
+      transform.opacity = base.opacity > 0
+        ? current.opacity / base.opacity : current.opacity;
+    }
+
+    // デフォーマ（親子階層をたどり、祖先から順に適用）
+    const assignedIds = [...new Set([
+      part.deformerId,
+      ...(Array.isArray(part.deformerIds) ? part.deformerIds : []),
+      ...deformers.filter(item => item.partId === part.id)
+        .map(item => item.id)
+    ].filter(Boolean))];
+    const appliedDeformers = new Set();
+    for (const assignedId of assignedIds) {
+      const chain = [];
+      let cursor = deformers.find(item => item.id === assignedId);
+      const seen = new Set();
+      while (cursor && !seen.has(cursor.id)) {
+        seen.add(cursor.id);
+        chain.unshift(cursor);
+        cursor = cursor.parentId
+          ? deformers.find(item => item.id === cursor.parentId)
+          : null;
+      }
+      for (const deformer of chain) {
+        if (appliedDeformers.has(deformer.id)) continue;
+        appliedDeformers.add(deformer.id);
+        const dBase = deformerBase.get(deformer.id);
+        const dCurrent = deformerCurrent.get(deformer.id);
+        if (!dBase || !dCurrent) continue;
+        const pivotX = (deformer.type === "rotation"
+          ? dBase.x : dBase.x + dBase.width / 2) - origin.minX;
+        const pivotY = (deformer.type === "rotation"
+          ? dBase.y : dBase.y + dBase.height / 2) - origin.minY;
+        pushRotateScale(
+          pivotX, pivotY,
+          (dCurrent.rotation - dBase.rotation) * Math.PI / 180,
+          ratio(dCurrent.scaleX, dBase.scaleX)
+            * ratio(dCurrent.width, dBase.width),
+          ratio(dCurrent.scaleY, dBase.scaleY)
+            * ratio(dCurrent.height, dBase.height)
+        );
+        pushTranslate(dCurrent.x - dBase.x, dCurrent.y - dBase.y);
+
+        // ワープ格子の頂点オフセット
+        const warp = deformer.warp;
+        if (warp && Array.isArray(warp.vertices)) {
+          const warpW = Number(warp.width ?? dBase.width) || part.w;
+          const warpH = Number(warp.height ?? dBase.height) || part.h;
+          const columns = Number(warp.columns) || 0;
+          const rows = Number(warp.rows) || 0;
+          const points = warp.vertices.map((vertex, index) => {
+            const col = columns > 0 ? index % (columns + 1) : 0;
+            const row = columns > 0
+              ? Math.floor(index / (columns + 1)) : 0;
+            const originalX = Number(vertex?.originalX ?? vertex?.baseX
+              ?? (columns ? col / columns * warpW : vertex?.x ?? 0));
+            const originalY = Number(vertex?.originalY ?? vertex?.baseY
+              ?? (rows ? row / rows * warpH : vertex?.y ?? 0));
+            return {
+              u: columns ? col / columns : originalX / warpW,
+              v: rows ? row / rows : originalY / warpH,
+              dx: Number(vertex?.x ?? originalX) - originalX,
+              dy: Number(vertex?.y ?? originalY) - originalY
+            };
+          });
+          const field = makeVertexField({
+            x: dBase.x - origin.minX, y: dBase.y - origin.minY,
+            w: warpW, h: warpH
+          }, points, columns, rows);
+          if (field) transform.fields.push(field);
+        }
+      }
+    }
+
+    // メッシュ頂点オフセット（mesh.partId / part.meshId）
+    for (const mesh of meshes) {
+      if (mesh.partId !== part.id && mesh.id !== part.meshId) continue;
+      if (!Array.isArray(mesh.vertices)) continue;
+      const shift = meshShifts.get(mesh.id) || { x: 0, y: 0 };
+      const points = mesh.vertices.map(vertex => {
+        const originalX = Number(vertex?.originalX ?? vertex?.baseX
+          ?? (Number.isFinite(vertex?.u) ? vertex.u * part.w : vertex?.x ?? 0));
+        const originalY = Number(vertex?.originalY ?? vertex?.baseY
+          ?? (Number.isFinite(vertex?.v) ? vertex.v * part.h : vertex?.y ?? 0));
+        return {
+          u: Number.isFinite(vertex?.u) ? vertex.u : originalX / part.w,
+          v: Number.isFinite(vertex?.v) ? vertex.v : originalY / part.h,
+          dx: Number(vertex?.x ?? originalX) - originalX + shift.x,
+          dy: Number(vertex?.y ?? originalY) - originalY + shift.y
+        };
+      });
+      const field = makeVertexField(
+        { x: part.x, y: part.y, w: part.w, h: part.h }, points);
+      if (field) transform.fields.push(field);
+    }
+
+    // 物理：エントリがあればそれを、無ければ髪・しっぽ系へ
+    // 控えめなフォールバック揺れを付ける
+    if (!reduced) {
+      let entry = physicsByPart.get(part.id);
+      if (!entry && physicsEntries.length === 0
+          && (/hair|tail/.test(part.name || ""))) {
+        entry = { partId: part.id, fallback: true };
+      }
+      if (entry) {
+        const isTail = part.name === "tail";
+        const isHair = (part.name || "").includes("hair");
+        const strength = Number(entry.strength
+          ?? (entry.fallback ? 0.35 : 1));
+        const speed = Math.max(0.1, Number(entry.speed
+          ?? (isTail ? 2.2 : isHair ? 1.6 : 1.8)));
+        const damping = Math.max(0, Math.min(0.99,
+          Number(entry.damping ?? 0.85)));
+        const limit = Math.max(0, Number(entry.angleLimit ?? entry.limit
+          ?? (entry.fallback ? 2.5 : isTail ? 6 : isHair ? 3.5 : 4)));
+        const phase = Number.isFinite(entry.phase) ? entry.phase
+          : [...String(part.id)].reduce(
+            (sum, char) => sum + char.charCodeAt(0), 0) % 628 / 100;
+        let state = physicsState.get(part.id);
+        if (!state) {
+          state = { angle: 0, velocity: 0 };
+          physicsState.set(part.id, state);
+        }
+        const wave = Math.sin(timeSec * speed + phase);
+        const secondary = Math.sin(timeSec * speed * 0.5 + phase);
+        const target = Math.max(-limit, Math.min(limit,
+          (wave * 5 + secondary * 2) * strength
+            + (options.swayDrive || 0) * strength * 0.6));
+        const acceleration = (target - state.angle) * speed * speed;
+        state.velocity += acceleration * dt;
+        state.velocity *= Math.pow(damping, dt * 60);
+        state.angle += state.velocity * dt;
+        state.angle = Math.max(-limit, Math.min(limit, state.angle));
+        const [pivotX, pivotY] = studioPivotForPart(part);
+        pushRotateScale(
+          pivotX, pivotY, state.angle * Math.PI / 180, 1, 1);
+        pushTranslate(
+          wave * Number(entry.horizontal || 0) * strength,
+          secondary * Number(entry.vertical || 0) * strength
+        );
+      }
+    }
+
+    if (transform.ops.length || transform.fields.length
+        || transform.opacity !== 1) {
+      result.set(part.id, transform);
+    }
+  }
+  return result;
 }
 
 // スタジオのパーツ名・カテゴリを、動き付けに使う名前へそろえる
@@ -261,16 +1017,22 @@ async function buildCustomCharacter(data, overrides = {}) {
         motion: rig.motion || {
           earTwitch: false, earSway: 0, tilt: 0.7, wander: 0.8, tail: false
         },
+        studio: buildStudioData(data, {
+          minX: basePart.x || 0, minY: basePart.y || 0
+        }),
         parts: []
       };
     }
   }
 
-  const visibleParts = data.parts.filter(part =>
-    !String(part?.name || "").startsWith("region:") &&
-    part && part.visible !== false
+  const hasUsableImage = part => part
     && data.assets[part.assetIndex]?.data
-    && part.width > 0 && part.height > 0
+    && part.width > 0 && part.height > 0;
+  const visibleParts = data.parts.filter(part =>
+    !String(part?.name || "").startsWith("region:")
+    && !expressionKindFromName(part?.name)
+    && part.visible !== false
+    && hasUsableImage(part)
   );
   if (visibleParts.length === 0) {
     throw new Error("表示できるパーツがありませんでした");
@@ -281,26 +1043,31 @@ async function buildCustomCharacter(data, overrides = {}) {
   // 誤って重ねないよう除外する
   const facePart = visibleParts.find(part =>
     canonicalPartName(part) === "face");
-  const expressionKinds = {
-    "expression:smile": "expr-smile",
-    "expression:closed-mouth": "expr-closed-mouth",
-    "expression:closed-l": "expr-eye-l",
-    "expression:closed-r": "expr-eye-r"
-  };
+  // expression:smile / expression:angry 等、種類を問わず拾う
+  // （表示・非表示どちらで入っていても表情差分として扱う）
   const expressionParts = data.parts.filter(part => {
-    const kind = expressionKinds[
-      String(part?.name || "").trim().toLowerCase()];
-    if (!kind || !data.assets[part.assetIndex]?.data
-        || !(part.width > 0) || !(part.height > 0)) return false;
+    const kind = expressionKindFromName(part?.name);
+    if (!kind || !hasUsableImage(part)) return false;
     if (facePart && (part.width > facePart.width * 0.75
         || part.height > facePart.height * 0.65)) return false;
     return true;
   }).map(part => ({
     ...part,
-    expressionName: expressionKinds[
-      String(part.name).trim().toLowerCase()]
+    expressionName: `expr-${expressionKindFromName(part.name)}`
   }));
-  const allParts = [...visibleParts, ...expressionParts];
+  // クリップ先が非表示パーツ（マスク専用）の場合も読み込む
+  const clipTargetIds = new Set(
+    [...visibleParts, ...expressionParts]
+      .map(part => part.clipToPartId)
+      .filter(Boolean)
+  );
+  const loadedIds = new Set(
+    [...visibleParts, ...expressionParts].map(part => part.id));
+  const maskParts = data.parts
+    .filter(part => part?.id && clipTargetIds.has(part.id)
+      && !loadedIds.has(part.id) && hasUsableImage(part))
+    .map(part => ({ ...part, maskOnly: true }));
+  const allParts = [...visibleParts, ...expressionParts, ...maskParts];
 
   const images = await Promise.all(allParts.map(part =>
     loadImageFromDataUrl(data.assets[part.assetIndex].data)
@@ -317,7 +1084,9 @@ async function buildCustomCharacter(data, overrides = {}) {
   const viewH = Math.max(1, Math.round(maxY - minY));
 
   const parts = allParts.map((part, index) => ({
+    id: part.id || `part_${index + 1}`,
     name: part.expressionName || canonicalPartName(part),
+    rawName: part.name || "",
     x: (part.x || 0) - minX,
     y: (part.y || 0) - minY,
     w: part.width,
@@ -326,6 +1095,28 @@ async function buildCustomCharacter(data, overrides = {}) {
     rotation: part.rotation || 0,
     scaleX: part.scaleX ?? 1,
     scaleY: part.scaleY ?? 1,
+    // スタジオ再生・クリッピング用の参照をそのまま残す
+    clipToPartId: part.clipToPartId || null,
+    clipMode: part.clipMode || "alpha",
+    deformerId: part.deformerId || null,
+    deformerIds: Array.isArray(part.deformerIds)
+      ? [...part.deformerIds] : [],
+    meshId: part.meshId || null,
+    parentId: part.parentId || null,
+    physics: part.physics && typeof part.physics === "object"
+      ? cloneStudioValue(part.physics) : null,
+    maskOnly: !!part.maskOnly,
+    // 書き出し時の姿。スタジオ再生はここからの差分で動かす
+    base: {
+      x: part.x || 0,
+      y: part.y || 0,
+      width: part.width,
+      height: part.height,
+      rotation: part.rotation || 0,
+      scaleX: part.scaleX ?? 1,
+      scaleY: part.scaleY ?? 1,
+      opacity: part.opacity ?? 1
+    },
     image: images[index],
     ax: 0, ay: 0
   }));
@@ -434,6 +1225,7 @@ async function buildCustomCharacter(data, overrides = {}) {
     bottomY: overrides.bottomY ?? viewH * 0.58,
     fullBody,
     closedMouth,
+    studio: buildStudioData(data, { minX, minY }),
     motion: {
       earTwitch: hasTail,
       earSway: hasTail ? 0.012 : 0,
@@ -446,7 +1238,6 @@ async function buildCustomCharacter(data, overrides = {}) {
 }
 
 // ---------- 小さな数学道具 ----------
-const clamp01 = value => Math.max(0, Math.min(1, value));
 // edge0→edge1 で 0→1 になめらかに変わる
 function smoothstep(edge0, edge1, value) {
   const t = clamp01((value - edge0) / (edge1 - edge0));
@@ -469,9 +1260,20 @@ export async function initPartsPlayer() {
     // 育成ゲーム風に中央のステージへ大きく出す
     // （ボタンは下部メニューなので顔に被らない）。
     try {
-      const response = await fetch(
-        "assets/hanabi-natural.inochi.json?v=2300");
-      if (!response.ok) throw new Error("花火モデルを取得できませんでした");
+      // 一度失敗しても、キャッシュを避けて1回だけ取り直す
+      let response = null;
+      for (const url of [
+        "assets/hanabi-natural.inochi.json?v=2500",
+        "assets/hanabi-natural.inochi.json?v=2500&r=1"
+      ]) {
+        try {
+          response = await fetch(url);
+          if (response.ok) break;
+        } catch (error) {
+          response = null;
+        }
+      }
+      if (!response?.ok) throw new Error("花火モデルを取得できませんでした");
       // 花火は大きく右寄せ・上半身構図（黒猫は画面外でOK）
       CFG = await buildCustomCharacter(await response.json(), {
         upperBody: true,
@@ -510,8 +1312,10 @@ export async function initPartsPlayer() {
     try {
       await loaded.decode();
     } catch (error) {
-      // 読み込めないときは今までの立ち絵表示のまま
+      // 動かせなくても、立ち絵だけは表示してキャラを消さない
       console.warn("キャラ画像を読み込めませんでした:", error);
+      img.src = CFG.src;
+      img.style.opacity = "1";
       return;
     }
     atlas = loaded;
@@ -833,20 +1637,18 @@ export async function initPartsPlayer() {
   let nextBlink = performance.now() + 1800;
   let blinkQueued = false;
 
-  // 口パク用：音声再生側から window.setEsSpeaking(true/false)
-  let speaking = false;
-  window.setEsSpeaking = value => { speaking = !!value; };
+  // 口パク・表情はモジュール先頭の共有状態を使う
+  // （window.setEsSpeaking / setExpression / setMouthLevel）
 
   // 状態：idle / thinking / speaking
   let state = "idle";
-  // 表情：normal / smile / sad / surprise（features-all.jsから）
-  let expression = "normal";
-  let expressionUntil = 0;
-  window.setExpression = value => {
-    expression = ["smile", "sad", "surprise"].includes(value)
-      ? value : "normal";
-    expressionUntil = performance.now() + 6000;
-  };
+  // 感情モーションプリセットの現在値（frame で毎回計算）
+  let emotionMotion = emotionPreset("normal", 0, 0);
+  // スタジオ再生の状態
+  const studioStartedAt = performance.now();
+  const physicsState = new Map();
+  let currentStudioTransforms = new Map();
+  let lastFrameAt = performance.now();
 
   window.setEsState = value => {
     state = ["idle", "thinking", "speaking"].includes(value)
@@ -883,7 +1685,7 @@ export async function initPartsPlayer() {
   // アフィン変換で貼る（Live2Dのメッシュ描画と同じ考え方）
 
   // 三角形 src(3点) → dst(3点) に画像を貼る
-  function drawTriangle(sx, sy, dst, image = atlas) {
+  function drawTriangle(sx, sy, dst, image = atlas, targetCtx = ctx) {
     const [a, b, c] = dst;
     // 継ぎ目が出ないよう三角形を中心から少しだけ膨らませる
     const cx = (a[0] + b[0] + c[0]) / 3;
@@ -896,31 +1698,81 @@ export async function initPartsPlayer() {
     };
     const [ga, gb, gc] = [grow(a), grow(b), grow(c)];
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(ga[0], ga[1]);
-    ctx.lineTo(gb[0], gb[1]);
-    ctx.lineTo(gc[0], gc[1]);
-    ctx.closePath();
-    ctx.clip();
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.moveTo(ga[0], ga[1]);
+    targetCtx.lineTo(gb[0], gb[1]);
+    targetCtx.lineTo(gc[0], gc[1]);
+    targetCtx.closePath();
+    targetCtx.clip();
     // src三角形の直角を dst へ写すアフィン変換
     // src点: (sx[0],sy[0]) (sx[1],sy[0]) (sx[0],sy[1])
     const m00 = (b[0] - a[0]) / (sx[1] - sx[0]);
     const m01 = (b[1] - a[1]) / (sx[1] - sx[0]);
     const m10 = (c[0] - a[0]) / (sy[1] - sy[0]);
     const m11 = (c[1] - a[1]) / (sy[1] - sy[0]);
-    ctx.transform(
+    targetCtx.transform(
       m00, m01, m10, m11,
       a[0] - m00 * sx[0] - m10 * sy[0],
       a[1] - m01 * sx[0] - m11 * sy[0]
     );
-    ctx.drawImage(image, 0, 0);
-    ctx.restore();
+    targetCtx.drawImage(image, 0, 0);
+    targetCtx.restore();
   }
 
   // 1パーツをメッシュ変形して描く
   // warp(x, y, part) が頂点の移動量 [dx, dy] を返す
-  function drawPartMesh(part, warp, alpha = 1, srcAx = null, srcAy = null) {
+  let clipCanvas = null;
+  function getClipCanvas() {
+    if (!clipCanvas) clipCanvas = document.createElement("canvas");
+    if (clipCanvas.width !== canvas.width
+        || clipCanvas.height !== canvas.height) {
+      clipCanvas.width = canvas.width;
+      clipCanvas.height = canvas.height;
+    }
+    return clipCanvas;
+  }
+
+  // クリッピング：別キャンバスへ描いてから、クリップ先パーツの
+  // アルファ形状で destination-in（反転時は destination-out）する
+  function drawClippedPart(part, warp, alpha, srcAx, srcAy, clipPart) {
+    const offscreen = getClipCanvas();
+    const octx = offscreen.getContext("2d");
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.globalAlpha = 1;
+    octx.globalCompositeOperation = "source-over";
+    octx.clearRect(0, 0, offscreen.width, offscreen.height);
+    octx.setTransform(ctx.getTransform());
+    drawPartMesh(part, warp, alpha, srcAx, srcAy,
+      { noClip: true, targetCtx: octx });
+    octx.globalCompositeOperation =
+      /invert|outside|destination-out/i.test(part.clipMode || "")
+        ? "destination-out" : "destination-in";
+    octx.setTransform(ctx.getTransform());
+    // マスク形状だけ使うので、クリップ先自身の不透明度は打ち消す
+    drawPartMesh(clipPart, warp,
+      1 / Math.max(0.01, clipPart.opacity ?? 1),
+      null, null, { noClip: true, targetCtx: octx });
+    octx.globalCompositeOperation = "source-over";
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(offscreen, 0, 0);
+    ctx.restore();
+  }
+
+  function drawPartMesh(part, warp, alpha = 1, srcAx = null, srcAy = null,
+      internal = {}) {
+    if (!internal.noClip && part.clipToPartId) {
+      const clipPart = PARTS.find(item =>
+        item.id === part.clipToPartId && item !== part);
+      if (clipPart) {
+        drawClippedPart(part, warp, alpha, srcAx, srcAy, clipPart);
+        return;
+      }
+    }
+    const targetCtx = internal.targetCtx || ctx;
+    const studioTransform = currentStudioTransforms.get(part.id);
     const cols = Math.max(1, Math.min(6, Math.round(part.w / 34)));
     const rows = Math.max(1, Math.min(8, Math.round(part.h / 34)));
     const ax = srcAx ?? part.ax;
@@ -934,16 +1786,41 @@ export async function initPartsPlayer() {
         const x = part.x + part.w * col / cols;
         const y = part.y + part.h * row / rows;
         const [dx, dy] = warp(x, y, part);
-        // スタジオ側で付けた回転・拡縮も反映する
         let px = x + dx;
         let py = y + dy;
+        // スタジオ再生：メッシュ／ワープ頂点のオフセット
+        if (studioTransform?.fields?.length) {
+          for (const field of studioTransform.fields) {
+            const [fx, fy] = studioFieldOffset(field, x, y);
+            px += fx;
+            py += fy;
+          }
+        }
+        // スタジオ再生：パーツ／デフォーマ／物理の変換列
+        if (studioTransform?.ops?.length) {
+          for (const op of studioTransform.ops) {
+            if (op.type === "translate") {
+              px += op.dx;
+              py += op.dy;
+            } else if (op.type === "rotateScale") {
+              const rx = (px - op.pivotX) * op.scaleX;
+              const ry = (py - op.pivotY) * op.scaleY;
+              const cos = Math.cos(op.rotation);
+              const sin = Math.sin(op.rotation);
+              px = op.pivotX + rx * cos - ry * sin;
+              py = op.pivotY + rx * sin + ry * cos;
+            }
+          }
+        }
+        // スタジオ側で付けた回転（度）・拡縮も反映する
         if (part.rotation || (part.scaleX ?? 1) !== 1 || (part.scaleY ?? 1) !== 1) {
           const cx = part.x + part.w / 2;
           const cy = part.y + part.h / 2;
           const rx = (px - cx) * (part.scaleX ?? 1);
           const ry = (py - cy) * (part.scaleY ?? 1);
-          const cos = Math.cos(part.rotation || 0);
-          const sin = Math.sin(part.rotation || 0);
+          const rotationRad = (part.rotation || 0) * Math.PI / 180;
+          const cos = Math.cos(rotationRad);
+          const sin = Math.sin(rotationRad);
           px = cx + rx * cos - ry * sin;
           py = cy + rx * sin + ry * cos;
         }
@@ -951,8 +1828,9 @@ export async function initPartsPlayer() {
       }
     }
 
-    ctx.save();
-    ctx.globalAlpha = alpha * (part.opacity ?? 1);
+    targetCtx.save();
+    targetCtx.globalAlpha = Math.max(0, Math.min(1,
+      alpha * (part.opacity ?? 1) * (studioTransform?.opacity ?? 1)));
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         // パーツの縁では少し内側を参照し、隣のパーツ絵が
@@ -971,14 +1849,15 @@ export async function initPartsPlayer() {
         const bl = grid[row + 1][col];
         const br = grid[row + 1][col + 1];
         // 左上・右上・左下 の三角形
-        drawTriangle([sx0, sx1], [sy0, sy1], [tl, tr, bl]);
+        drawTriangle([sx0, sx1], [sy0, sy1], [tl, tr, bl],
+          atlas, targetCtx);
         // 右下・左下・右上 の三角形（srcの向きを合わせる）
         drawTriangle(
-          [sx1, sx0], [sy1, sy0], [br, bl, tr]
+          [sx1, sx0], [sy1, sy0], [br, bl, tr], atlas, targetCtx
         );
       }
     }
-    ctx.restore();
+    targetCtx.restore();
   }
 
   // ---------- 大きなイラスト用（1枚絵メッシュ変形） ----------
@@ -1238,10 +2117,15 @@ export async function initPartsPlayer() {
         dx += Math.sin(t * 0.55 + 1.2) * 1.6 * up * up;
       }
 
-      // 眉：話し中は少し上がり、考え中は少し寄る
+      // 眉：話し中は少し上がり、考え中は少し寄る。
+      // 感情プリセットでは上げ下げ・寄せも加える
       if (name.startsWith("eyebrow")) {
         dy += state === "speaking" ? -0.8
           : state === "thinking" ? 0.5 : 0;
+        dy += emotionMotion.browDy;
+        const towardCenter =
+          part.x + part.w / 2 < centerX ? 1 : -1;
+        dx += towardCenter * emotionMotion.browDx;
       }
 
       // 虹彩：白目の中で視線方向へ
@@ -1277,6 +2161,15 @@ export async function initPartsPlayer() {
     if (vrmMode || document.hidden) return;
 
     const t = now / 1000;
+    const frameDt = Math.max(0.001,
+      Math.min(0.05, (now - lastFrameAt) / 1000));
+    lastFrameAt = now;
+
+    // 感情モーションプリセット（2〜3秒で減衰）
+    const emotionElapsed = now - expressionStartedAt;
+    const emotionEnv = reduced ? 0 : emotionEnvelope(now);
+    const faceStrength = emotionFaceStrength(now);
+    emotionMotion = emotionPreset(expression, emotionElapsed, emotionEnv);
 
     // 呼吸：吸うのは短く、吐くのは長く（自然なリズム）
     const breathPhase = (t % 4.4) / 4.4;
@@ -1308,7 +2201,9 @@ export async function initPartsPlayer() {
     const gazeTargetX = state === "thinking" ? -0.65
       : pointerActive ? pointer.x : wander.x;
     const gazeTargetY = state === "thinking" ? -0.55
-      : pointerActive ? pointer.y : wander.y;
+      : emotionMotion.gazeY !== null && emotionEnv > 0.05
+        ? emotionMotion.gazeY
+        : pointerActive ? pointer.y : wander.y;
     // 視線は少し速く、頭は遅れてついていく
     param.eyeBallX += (gazeTargetX - param.eyeBallX) * 0.09;
     param.eyeBallY += (gazeTargetY - param.eyeBallY) * 0.09;
@@ -1322,7 +2217,7 @@ export async function initPartsPlayer() {
 
     // 首かしげと髪の遅れ
     param.angleZ = param.bodySway * 1.6 + param.eyeBallX * 0.016
-      + tilt.angle
+      + tilt.angle + emotionMotion.headTilt
       + (state === "thinking" ? 0.035 : 0)
       + (state === "speaking" && !reduced
         ? Math.sin(t * 2.2) * 0.008
@@ -1358,28 +2253,34 @@ export async function initPartsPlayer() {
       }
     }
     param.eyeOpen = 1 - blink;
-    // 表情差分：笑顔は目を細め、驚きは目を見開く
-    if (performance.now() < expressionUntil) {
-      if (expression === "smile") {
-        param.eyeOpen = Math.min(param.eyeOpen, 0.18);
-      } else if (expression === "sad") {
-        param.eyeOpen = Math.min(param.eyeOpen, 0.55);
-      } else if (expression === "surprise") {
-        param.eyeOpen = 1;
-      }
+    // 表情：笑顔・照れ・愛は目を細め、驚きは見開く、怒りは鋭く
+    if (faceStrength > 0 && emotionMotion.eyeOpenCap !== null) {
+      const cap = emotionMotion.eyeOpenCap;
+      const target = expression === "surprise"
+        ? cap : Math.min(param.eyeOpen, cap);
+      param.eyeOpen += (target - param.eyeOpen) * faceStrength;
     }
 
-    // 口：普段は閉じ口、話すときだけ開き口へ
-    const mouthTarget =
-      (speaking || state === "speaking") && !reduced
-        ? 0.5 + 0.5 * Math.sin(t * 10)
-        : 0;
-    param.mouthOpen += (mouthTarget - param.mouthOpen) * 0.35;
-    const formTarget = (speaking || state === "speaking") ? 1 : 0;
+    // 口：普段は閉じ口、話すときだけ開き口へ。
+    // 音声解析の口レベル（setMouthLevel）が新しければそれに合わせ、
+    // 無ければ従来のサイン波／タイプライター連動で口パクする
+    const speakingNow = speaking || state === "speaking";
+    const freshMouthLevel = mouthLevel !== null
+      && now - mouthLevelAt < 600 ? mouthLevel : null;
+    const mouthTarget = reduced ? 0
+      : speakingNow && freshMouthLevel !== null ? freshMouthLevel
+      : speakingNow ? 0.5 + 0.5 * Math.sin(t * 10)
+      : emotionMotion.mouthOpen;
+    param.mouthOpen += (mouthTarget - param.mouthOpen)
+      * (freshMouthLevel !== null ? 0.55 : 0.35);
+    const formTarget = speakingNow
+      ? (freshMouthLevel !== null
+        ? clamp01(0.08 + freshMouthLevel * 1.5) : 1)
+      : expression === "surprise" ? 0.7 * emotionEnv : 0;
     param.mouthForm += (formTarget - param.mouthForm) * 0.18;
     const smileTarget =
-      expression === "smile" && performance.now() < expressionUntil
-        ? 1 : 0;
+      (expression === "smile" || expression === "love")
+        ? faceStrength : 0;
     param.smileForm += (smileTarget - param.smileForm) * 0.12;
 
     // 描画範囲（通常は上半身・右寄せ、全身キャラは足元まで入れる）
@@ -1440,10 +2341,11 @@ export async function initPartsPlayer() {
     ctx.save();
     ctx.translate(offsetX, offsetY);
     ctx.scale(scale, scale);
-    // 全体の揺れ（足元を軸に）＋跳ね
+    // 全体の揺れ（足元を軸に）＋跳ね＋感情プリセットの動き
     ctx.translate(CFG.centerX, CFG.feetY + bounce);
-    ctx.rotate(param.bodySway);
+    ctx.rotate(param.bodySway + emotionMotion.bodyTilt);
     ctx.translate(-CFG.centerX, -CFG.feetY);
+    ctx.translate(emotionMotion.dx, emotionMotion.dy);
 
     if (CFG.type === "hq") {
       drawHqCharacter(now);
@@ -1451,12 +2353,47 @@ export async function initPartsPlayer() {
       return;
     }
     const warp = makeWarp(now);
+    // スタジオのアニメーション／パラメータ連動／デフォーマ／
+    // メッシュ／物理を評価し、アイドルモーションへ重ねる
+    currentStudioTransforms = CFG.studio
+      ? evaluateStudioFrame(
+        CFG.studio, PARTS, (now - studioStartedAt) / 1000, {
+          dt: frameDt,
+          reduced,
+          expression,
+          expressionStrength: faceStrength,
+          physicsState,
+          swayDrive: param.angleZ * 180 / Math.PI,
+          drive: {
+            breath: param.breath,
+            angleZDeg: param.angleZ * 180 / Math.PI,
+            eyeBallX: param.eyeBallX,
+            eyeBallY: param.eyeBallY,
+            eyeOpen: param.eyeOpen,
+            mouthOpen: param.mouthOpen,
+            mouthForm: param.smileForm,
+            hairSway: Math.max(-1, Math.min(1, param.hairSway * 16)),
+            earTwitch: earTwitch.side && now < earTwitch.until
+              ? Math.sin((earTwitch.until - now) / 260 * Math.PI) * 0.6
+              : 0,
+            tailSway: Math.sin(t * 1.15) * 0.5,
+            sleeveSway: Math.max(-1, Math.min(1, param.bodySway * 45))
+          }
+        })
+      : new Map();
     const exprPart = name => PARTS.find(part => part.name === name);
     for (const part of DRAW_ORDER) {
       if (part.name.startsWith("expr-eye-")) {
         // 閉じ目差分：まばたき・笑顔で目が閉じるほど濃く出す
         const closed = clamp01((0.55 - param.eyeOpen) / 0.55);
         if (closed > 0.01) drawPartMesh(part, warp, closed);
+      } else if (part.name.startsWith("expr-")) {
+        // 表情差分（expr-angry / expr-shy / expr-love 等）：
+        // 現在の感情と合うときだけ、元の重なり順で出す
+        const kind = part.name.slice("expr-".length);
+        if (kind === expression && faceStrength > 0.01) {
+          drawPartMesh(part, warp, faceStrength);
+        }
       } else if (part.name === "mouth") {
         // 普段は閉じ口、笑顔では笑顔の口、話すときは開き口。
         // 本物の差分があればそれを使い、無ければ手描きの閉じ口
@@ -1505,4 +2442,14 @@ export async function initPartsPlayer() {
 }
 
 // テスト・確認用（通常の再生では使わない）
-export { buildCustomCharacter, canonicalPartName };
+export {
+  buildCustomCharacter,
+  canonicalPartName,
+  buildStudioData,
+  evaluateStudioFrame,
+  interpolateTrackValue,
+  studioBindingValue,
+  expressionKindFromName,
+  normalizeExpression,
+  emotionPreset
+};
