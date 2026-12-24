@@ -3,11 +3,28 @@
 // js/main.js に import 1行足すだけ
 // =========================
 
+// 返答文から感情を判定する。強い・具体的な感情を先に見る
+// （例:「大好き」は smile ではなく love、「恥ずかしい」は shy）
 export function detectEmotion(text) {
   const t = String(text || "");
-  if (/嬉し|うれし|楽しい|ありがとう|大好き|やった|最高|笑|♪/.test(t)) return "smile";
-  if (/悲し|つらい|ごめん|困|泣|寂し/.test(t)) return "sad";
-  if (/驚|びっくり|えっ[！?？]|まさか/.test(t)) return "surprise";
+  if (/怒|むかつ|ムカつ|イライラ|いらいら|許せない|ふざけ|腹が立|頭に来|💢/.test(t)) {
+    return "angry";
+  }
+  if (/驚|びっくり|えっ[！?？]|まさか|うそ[！?？]|信じられ|😲/.test(t)) {
+    return "surprise";
+  }
+  if (/恥ずかし|照れ|顔が熱|頬が熱|もじもじ|ドキドキ|どきどき|😳|🫣/.test(t)) {
+    return "shy";
+  }
+  if (/大好き|愛して|愛してる|好きだよ|好きです|ぎゅっ|ハグ|♡|♥|💕|💗|❤/.test(t)) {
+    return "love";
+  }
+  if (/悲し|つらい|辛い|ごめん|困|泣|寂し|さみし|落ち込|しょんぼり|😢|😭/.test(t)) {
+    return "sad";
+  }
+  if (/嬉し|うれし|楽しい|ありがとう|やった|最高|笑|にこにこ|わーい|♪|😊|😄/.test(t)) {
+    return "smile";
+  }
   return "normal";
 }
 
