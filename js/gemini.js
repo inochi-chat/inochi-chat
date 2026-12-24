@@ -1,5 +1,6 @@
 
-import { saveChatHistory } from "./history.js?v=2500";
+import { saveChatHistory } from "./history.js?v=2600";
+import { isInternalGreeting } from "./polish.js?v=2600";
 
 export function createGeminiClient({
   workerUrl,
@@ -9,12 +10,23 @@ export function createGeminiClient({
   character
 }) {
   async function getAIReply(text) {
-    chatHistory.push({
-      role: "user",
-      content: text
-    });
+    // 自動挨拶の内部指示文は履歴に残さない
+    // （「あなた」の発言として残ったり、会話数・Lvが
+    // 増えたりしないように）。AIへは文脈として渡すだけ。
+    const ephemeral = isInternalGreeting(text);
 
-    saveChatHistory(chatHistory, character);
+    if (!ephemeral) {
+      chatHistory.push({
+        role: "user",
+        content: text
+      });
+
+      saveChatHistory(chatHistory, character);
+    }
+
+    const requestHistory = ephemeral
+      ? [...chatHistory, { role: "user", content: text }]
+      : chatHistory;
 
     try {
       const response = await fetch(workerUrl, {
@@ -25,7 +37,7 @@ export function createGeminiClient({
         body: JSON.stringify({
           message: text,
           systemPrompt: getSystemPrompt(),
-          history: chatHistory,
+          history: requestHistory,
           voiceEnabled: voiceToggle?.checked === true
         })
       });
@@ -58,12 +70,14 @@ export function createGeminiClient({
         );
       }
 
-      chatHistory.push({
-        role: "assistant",
-        content: reply
-      });
+      if (!ephemeral) {
+        chatHistory.push({
+          role: "assistant",
+          content: reply
+        });
 
-      saveChatHistory(chatHistory, character);
+        saveChatHistory(chatHistory, character);
+      }
 
       window.dispatchEvent(
         new Event("inochi-usage-updated")
