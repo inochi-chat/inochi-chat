@@ -1,5 +1,5 @@
 
-import { saveChatHistory } from "./history.js?v=1900";
+import { saveChatHistory } from "./history.js?v=2500";
 
 export function createGeminiClient({
   workerUrl,
