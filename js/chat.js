@@ -1,5 +1,6 @@
 
-import { saveChatHistory } from "./history.js?v=2500";
+import { saveChatHistory } from "./history.js?v=2600";
+import { isInternalGreeting } from "./polish.js?v=2600";
 
 export function initChat({
   input,
@@ -35,6 +36,11 @@ export function initChat({
     // 保存済みの会話を画面に復元
   if (Array.isArray(chatHistory)) {
     chatHistory.forEach(item => {
+      // 内部指示文が残っていたら画面にも出さない
+      if (item.role === "user"
+        && isInternalGreeting(item.content)) {
+        return;
+      }
       if (
         item.role === "user" ||
         item.role === "assistant"
