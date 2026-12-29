@@ -6,24 +6,26 @@ export function initSettings({
   settingsClose
 }) {
   function openSettings() {
-    settingsOverlay.classList.add("open");
+    settingsOverlay?.classList.add("open");
+    settingsButton?.setAttribute("aria-expanded", "true");
   }
 
   function closeSettings() {
-    settingsOverlay.classList.remove("open");
+    settingsOverlay?.classList.remove("open");
+    settingsButton?.setAttribute("aria-expanded", "false");
   }
 
-  settingsButton.addEventListener(
+  settingsButton?.addEventListener(
     "click",
     openSettings
   );
 
-  settingsClose.addEventListener(
+  settingsClose?.addEventListener(
     "click",
     closeSettings
   );
 
-  settingsOverlay.addEventListener(
+  settingsOverlay?.addEventListener(
     "click",
     function(event) {
       if (event.target === settingsOverlay) {
@@ -32,7 +34,7 @@ export function initSettings({
     }
   );
 
-  settingsPanel.addEventListener(
+  settingsPanel?.addEventListener(
     "click",
     function(event) {
       event.stopPropagation();
