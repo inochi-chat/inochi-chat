@@ -20,7 +20,7 @@
 const STUDIO_URL = "https://inochi-chat.github.io/inochi-studio/live2d/";
 
 // エスは大きなイラストを土台にする（1枚絵＋範囲リグ）。
-// 花火はパーツ分けモデル（assets/hanabi-natural.inochi.json）を
+// 花火はメインキャラのパーツ分けモデル（assets/hanabi-main.inochi.json）を
 // 標準で読み込み、全身・自然な動きで表示する。
 // 画像全体をメッシュ変形するので、範囲マスク方式のような
 // 二重像・口の残りが出ない。まばたきと閉じ口だけ
@@ -28,7 +28,7 @@ const STUDIO_URL = "https://inochi-chat.github.io/inochi-studio/live2d/";
 const CHARACTERS = {
   es: {
     type: "hq",
-    src: "es_hq.png?v=2500",
+    src: "es_hq.png?v=2900",
     viewW: 1229, viewH: 2048,
     centerX: 616, neckY: 520, feetY: 1980, headTopY: 16,
     waistY: 1100,
@@ -50,7 +50,7 @@ const CHARACTERS = {
   // 花火モデルの読み込みに失敗したときの予備（大きなイラスト）
   maru: {
     type: "hq",
-    src: "hanabi_hq.jpg?v=2500",
+    src: "hanabi_hq.jpg?v=2900",
     featherEdges: true, // 花の背景込みの四角い絵なので四辺をぼかす
     viewW: 1546, viewH: 2554,
     centerX: 784, neckY: 1330, feetY: 2450, headTopY: 0,
@@ -75,9 +75,16 @@ const CHARACTERS = {
   }
 };
 
+function storageGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* 続行 */ }
+}
+
 let characterName =
   new URLSearchParams(location.search).get("char")
-  || localStorage.getItem("inochiCharacter")
+  || storageGet("inochiCharacter")
   || "es";
 if (!CHARACTERS[characterName] && characterName !== "custom") {
   characterName = "es";
@@ -113,7 +120,7 @@ function buildDrawOrder(parts) {
 // キャラ切替（保存して再読み込み）
 window.setCharacter = name => {
   if (!CHARACTERS[name] && name !== "custom") return;
-  localStorage.setItem("inochiCharacter", name);
+  storageSet("inochiCharacter", name);
   location.reload();
 };
 
@@ -121,44 +128,51 @@ window.setCharacter = name => {
 // 画像入りJSONは大きいので localStorage ではなく IndexedDB に保存する
 function openCharacterDb() {
   return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("このブラウザでは保存できません"));
+      return;
+    }
     const request = indexedDB.open("inochi-characters", 1);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore("characters");
+      if (!request.result.objectStoreNames.contains("characters")) {
+        request.result.createObjectStore("characters");
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+    request.onblocked = () =>
+      reject(new Error("保存領域が他のタブで使われています"));
   });
 }
 
-async function idbGet(key) {
+// 書き込みはトランザクション完了まで待つ
+// （容量不足などで後から失敗する分を取りこぼさない）
+async function idbRun(mode, operation) {
   const db = await openCharacterDb();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction("characters")
-      .objectStore("characters").get(key);
-    request.onsuccess = () => resolve(request.result ?? null);
-    request.onerror = () => reject(request.error);
-  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction("characters", mode);
+      const request = operation(
+        transaction.objectStore("characters"));
+      let result;
+      request.onsuccess = () => { result = request.result; };
+      request.onerror = () => reject(request.error);
+      transaction.oncomplete = () => resolve(result ?? null);
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () =>
+        reject(transaction.error
+          || new Error("保存が中断されました（容量不足かも）"));
+    });
+  } finally {
+    db.close();
+  }
 }
 
-async function idbSet(key, value) {
-  const db = await openCharacterDb();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction("characters", "readwrite")
-      .objectStore("characters").put(value, key);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-}
-
-async function idbDelete(key) {
-  const db = await openCharacterDb();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction("characters", "readwrite")
-      .objectStore("characters").delete(key);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-}
+const idbGet = key => idbRun("readonly", store => store.get(key));
+const idbSet = (key, value) =>
+  idbRun("readwrite", store => store.put(value, key));
+const idbDelete = key =>
+  idbRun("readwrite", store => store.delete(key));
 
 // ---------- 表情・口パクの共有状態 ----------
 // features-all.js / voice.js から呼ばれる。プレイヤー初期化前に
@@ -340,6 +354,241 @@ function studioCollection(data, key) {
   return [];
 }
 
+// ---------- リグのアンカー／ピボット（スタジオ ?v=5600 と同じ意味） ----------
+// 口パクで口が移動する・まばたきが真っ直ぐ・首かしげで体が傾く、の再発防止。
+//  - 口: 拡縮の中心 (anchor) を上唇 (anchorY 0.12) に固定 → 開いても場所が動かない
+//  - 目: 拡縮の中心を下まぶた側 (anchorY 0.88) に固定 → 上まぶたが降りて閉じる
+//  - 頭: 回転の中心 (pivot) を首に固定し、頭パーツ全部が同じ軸で傾く。
+//        体パーツには顔の傾き (ParamAngleZ/X/Y) の連動を効かせない。
+// 手で付けたアンカー／ピボット（中心以外）は上書きしない。
+// 判定はスタジオ側 rig-anchors.js と同じカテゴリ／名前の規則を使う。
+const RIG_HEAD_CATS = new Set([
+  "顔", "鼻", "口", "眉", "目", "虹彩", "瞳孔", "まつ毛", "白目",
+  "前髪", "横髪", "後ろ髪", "髪", "耳", "帽子", "頭飾り", "花飾り"
+]);
+const RIG_BODY_CATS = new Set([
+  "体", "上半身の服", "下半身の服", "袖", "腕", "手", "脚", "靴",
+  "スカート", "首", "猫", "しっぽ"
+]);
+const RIG_HEAD_NAME =
+  /face|head|nose|mouth|brow|eye|iris|irides|lash|hair|ear|headwear|顔|鼻|口|眉|目|瞳|虹彩|まつ毛|白目|髪|耳|帽子|花飾り/i;
+const RIG_BODY_NAME =
+  /body|topwear|bottomwear|legwear|footwear|handwear|sleeve|arm|hand|leg|foot|skirt|neck|cat|tail|体|服|袖|腕|手|脚|靴|首|猫|しっぽ/i;
+
+function rigRawName(part) {
+  return String(part?.rawName || part?.name || "");
+}
+function isRigEyePart(part) {
+  const name = rigRawName(part);
+  const canonical = String(part?.name || "");
+  if (/眉|brow/i.test(name) || canonical.startsWith("eyebrow")) return false;
+  return ["目", "虹彩", "瞳孔", "まつ毛", "白目"].includes(part?.category)
+    || /eye|iris|irides|lash|目|瞳|虹彩|まつ毛|白目/i.test(name)
+    || /^(eyelash|eyewhite|irides|eye)(-|$)/.test(canonical);
+}
+function isRigMouthPart(part) {
+  const canonical = String(part?.name || "");
+  return part?.category === "口"
+    || canonical === "mouth" || canonical === "expr-smile"
+    || canonical === "expr-closed-mouth"
+    || /(^|[\s:_-])mouth($|[\s:_-])|口/i.test(rigRawName(part));
+}
+function isRigHeadPart(part) {
+  if (RIG_HEAD_CATS.has(part?.category)) return true;
+  if (RIG_BODY_CATS.has(part?.category)) return false;
+  const name = rigRawName(part);
+  if (/^expression:/.test(name)) return true;
+  const text = `${name} ${part?.name || ""}`;
+  return RIG_HEAD_NAME.test(text) && !RIG_BODY_NAME.test(text);
+}
+function isRigBodyPart(part) {
+  if (RIG_BODY_CATS.has(part?.category)) return true;
+  if (RIG_HEAD_CATS.has(part?.category)) return false;
+  const text = `${rigRawName(part)} ${part?.name || ""}`;
+  return RIG_BODY_NAME.test(text) && !RIG_HEAD_NAME.test(text);
+}
+
+// パーツの矩形（チャット側 x/y/w/h と書き出し側 x/y/width/height の両対応）
+function rigRect(part) {
+  return {
+    x: Number(part?.x) || 0,
+    y: Number(part?.y) || 0,
+    w: Number(part?.w ?? part?.width) || 0,
+    h: Number(part?.h ?? part?.height) || 0
+  };
+}
+
+// 首の回転軸の推定: 首パーツ中心 → 顔の下端中央 → 全体範囲の上寄り
+// （スタジオ側 estimateNeckPivot と同じ）
+function estimateRigNeckPivot(parts) {
+  const usable = (parts || []).map(part => ({ part, rect: rigRect(part) }))
+    .filter(({ rect }) => rect.w > 0 && rect.h > 0);
+  const neck = usable.find(({ part }) => part.category === "首"
+    || String(part.name || "") === "neck"
+    || /(^|[\s:_-])neck($|[\s:_-])/i.test(rigRawName(part)));
+  if (neck) {
+    return {
+      x: neck.rect.x + neck.rect.w / 2,
+      y: neck.rect.y + neck.rect.h * 0.98
+    };
+  }
+  const face = usable.find(({ part }) => part.category === "顔"
+    || String(part.name || "") === "face"
+    || /(^|[\s:_-])face($|[\s:_-])/i.test(rigRawName(part)));
+  if (face) {
+    return {
+      x: face.rect.x + face.rect.w / 2,
+      y: face.rect.y + face.rect.h * 0.98
+    };
+  }
+  if (!usable.length) return null;
+  const minX = Math.min(...usable.map(({ rect }) => rect.x));
+  const maxX = Math.max(...usable.map(({ rect }) => rect.x + rect.w));
+  const minY = Math.min(...usable.map(({ rect }) => rect.y));
+  const maxY = Math.max(...usable.map(({ rect }) => rect.y + rect.h));
+  return { x: (minX + maxX) / 2, y: minY + (maxY - minY) * 0.34 };
+}
+
+function rigUnsetOrCenter(value) {
+  return !Number.isFinite(value) || Math.abs(value - 0.5) < 0.001;
+}
+
+// 拡縮の中心（モデル座標）。口=上唇 0.12、目=下まぶた 0.88。
+// 手で付けた値（中心以外）があればそれを尊重する。
+function rigAnchorPoint(part) {
+  const rect = rigRect(part);
+  const anchorX = Number.isFinite(part?.anchorX) ? part.anchorX : 0.5;
+  let anchorY = part?.anchorY;
+  if (rigUnsetOrCenter(anchorY)) {
+    anchorY = isRigMouthPart(part) ? 0.12
+      : isRigEyePart(part) ? 0.88 : 0.5;
+  }
+  return [rect.x + rect.w * anchorX, rect.y + rect.h * anchorY];
+}
+
+// 回転の中心（モデル座標）。頭パーツは首、それ以外はアンカー。
+// 手で付けたピボット（中心以外）があればそれを尊重する。
+function rigPivotPoint(part, parts) {
+  const rect = rigRect(part);
+  if (!rigUnsetOrCenter(part?.pivotX) || !rigUnsetOrCenter(part?.pivotY)) {
+    const [anchorX, anchorY] = rigAnchorPoint(part);
+    return [
+      Number.isFinite(part?.pivotX) ? rect.x + rect.w * part.pivotX : anchorX,
+      Number.isFinite(part?.pivotY) ? rect.y + rect.h * part.pivotY : anchorY
+    ];
+  }
+  if (isRigHeadPart(part)) {
+    const pivot = estimateRigNeckPivot(parts || [part]);
+    if (pivot) return [pivot.x, pivot.y];
+  }
+  return rigAnchorPoint(part);
+}
+
+// パラメータの種類（標準IDでも、名前で付けたカスタムIDでも拾う）
+function rigParameterKind(parameterId, parametersById) {
+  const parameter = parametersById?.get(parameterId);
+  const key = `${parameterId || ""} ${parameter?.name || ""}`.toLowerCase();
+  // ParamBodyAngleX/Z（体重移動・体の反傾き）は意図的な体の動きなので対象外
+  if (/bodyangle|体の傾き|体の左右|体重移動/.test(key)) return null;
+  if (/mouthopen|口の開閉|口開/.test(key)) return "mouthOpen";
+  if (/eye[lr]open|左目の開閉|右目の開閉|目[lr]開閉/.test(key)) {
+    return "eyeOpen";
+  }
+  if (/paramangle[xyz]|angle[xyz]|首かしげ|頭の傾き|角度[xyz]/.test(key)) {
+    return "angle";
+  }
+  return null;
+}
+
+// 既存の悪い連動を再生時にだけ無効化する（保存データは書き換えない。
+// ここで触る bindings は buildStudioData が複製したもの）。
+// スタジオ側 repairRigBindings と同じ規則:
+//  - 体パーツに付いた顔の傾き連動を外す (首かしげで体が傾く原因)
+//  - 口／目の開閉に付いた位置移動 (x/y) を外す (場所が動く原因)
+//  - 口・目の拡縮範囲を穏やかな値へ寄せる (旧既定 0.25〜1.3 等)
+function repairStudioRigBindings(studio, rawParts) {
+  if (!studio || !Array.isArray(studio.bindings)) return 0;
+  const parts = Array.isArray(rawParts) ? rawParts : [];
+  const byId = new Map(parts.filter(part => part?.id)
+    .map(part => [part.id, part]));
+  const parametersById = new Map((studio.parameters || [])
+    .filter(parameter => parameter?.id)
+    .map(parameter => [parameter.id, parameter]));
+  const deformersById = new Map((studio.deformers || [])
+    .filter(deformer => deformer?.id)
+    .map(deformer => [deformer.id, deformer]));
+  // 連動の対象パーツ（デフォーマ経由なら割り当てられたパーツ全部）
+  const assignedParts = binding => {
+    if (byId.has(binding.targetId)) return [byId.get(binding.targetId)];
+    const deformer = deformersById.get(binding.targetId);
+    if (!deformer && binding.targetType !== "deformer") return [];
+    return parts.filter(part => part.id === deformer?.partId
+      || part.deformerId === binding.targetId
+      || (Array.isArray(part.deformerIds)
+        && part.deformerIds.includes(binding.targetId)));
+  };
+  const outputRange = binding => [
+    Number(binding.outputMin ?? binding.output?.[0] ?? 0),
+    Number(binding.outputMax ?? binding.output?.[1] ?? 1)
+  ];
+  const setOutputRange = (binding, outputMin, outputMax) => {
+    if (Array.isArray(binding.output)
+        && binding.outputMin === undefined
+        && binding.outputMax === undefined) {
+      binding.output = [outputMin, outputMax];
+    } else {
+      binding.outputMin = outputMin;
+      binding.outputMax = outputMax;
+    }
+  };
+  const before = studio.bindings.length;
+  studio.bindings = studio.bindings.filter(binding => {
+    if (!binding) return false;
+    const kind = rigParameterKind(binding.parameterId, parametersById);
+    if (!kind) return true;
+    const assigned = assignedParts(binding);
+    if (!assigned.length) return true;
+    if (kind === "angle" && assigned.every(isRigBodyPart)) return false;
+    if (kind === "mouthOpen" && ["x", "y"].includes(binding.property)
+        && assigned.some(isRigMouthPart)) return false;
+    if (kind === "eyeOpen" && ["x", "y"].includes(binding.property)
+        && assigned.some(isRigEyePart)) return false;
+    return true;
+  });
+  let changed = before - studio.bindings.length;
+  for (const binding of studio.bindings) {
+    if (binding.property !== "scaleY") continue;
+    const kind = rigParameterKind(binding.parameterId, parametersById);
+    const assigned = assignedParts(binding);
+    const [outputMin, outputMax] = outputRange(binding);
+    if (!Number.isFinite(outputMin) || !Number.isFinite(outputMax)) continue;
+    if (kind === "mouthOpen" && assigned.some(isRigMouthPart)) {
+      // 口分割パーツ（上唇・口内など、元から小さい倍率）は
+      // 手調整の値なので寄せ直さない（寄せると口内が巨大化する）
+      const splitMouth = assigned.some(part =>
+        /mouth-(upper|lower|inner)/.test(part.name || "")
+        || (Number.isFinite(part.scaleY) && Math.abs(part.scaleY) < 0.45));
+      if (splitMouth) continue;
+      const base = Math.sign(outputMax || 1) || 1;
+      const lo = Math.min(Math.abs(outputMin), Math.abs(outputMax));
+      const hi = Math.max(Math.abs(outputMin), Math.abs(outputMax));
+      // 旧既定のように振れ幅が大きいものだけ寄せる (手調整の小さい値は残す)
+      if (lo < 0.45 || hi > 1.35) {
+        setOutputRange(binding, base * 0.55, base * 1.25);
+        changed++;
+      }
+    }
+    if (kind === "eyeOpen" && assigned.some(isRigEyePart)) {
+      const base = Math.sign(outputMax || 1) || 1;
+      if (Math.abs(outputMin) > 0.2) {
+        setOutputRange(binding, base * 0.05, outputMax);
+        changed++;
+      }
+    }
+  }
+  return changed;
+}
+
 // data（と data.chat.*）からスタジオ再生用データをそろえる。
 // physics はスタジオではパーツごとの part.physics に入るので、
 // トップレベルに無ければそこから集める。
@@ -374,7 +623,7 @@ function buildStudioData(data, origin = { minX: 0, minY: 0 }) {
     }
   }
 
-  return {
+  const studio = {
     animations: pick("animations"),
     parameters: pick("parameters"),
     bindings: pick("bindings"),
@@ -384,6 +633,10 @@ function buildStudioData(data, origin = { minX: 0, minY: 0 }) {
     expressions: pick("expressions"),
     origin: { minX: origin.minX || 0, minY: origin.minY || 0 }
   };
+  // 悪い連動（体への顔の傾き・口／目の位置移動）は再生時にだけ外す。
+  // bindings は複製済みなので、保存済みキャラのデータは変わらない。
+  repairStudioRigBindings(studio, data?.parts || []);
+  return studio;
 }
 
 // キーフレーム補間（スタジオの linear/hold/bezier/ease 系＋
@@ -752,14 +1005,22 @@ function evaluateStudioFrame(studio, parts, timeSec, options = {}) {
     const base = partBase.get(part.id);
     const current = partCurrent.get(part.id);
     if (base && current) {
+      // 拡縮はアンカー中心（口=上唇・目=下まぶた。場所が動かない）、
+      // 回転はピボット中心（頭パーツは首。体は連動自体を外してある）
+      const [anchorX, anchorY] = rigAnchorPoint(part);
       pushRotateScale(
-        part.x + part.w / 2, part.y + part.h / 2,
-        (current.rotation - base.rotation) * Math.PI / 180,
+        anchorX, anchorY, 0,
         ratio(current.scaleX, base.scaleX)
           * ratio(current.width, base.width),
         ratio(current.scaleY, base.scaleY)
           * ratio(current.height, base.height)
       );
+      const rotationDelta =
+        (current.rotation - base.rotation) * Math.PI / 180;
+      if (Math.abs(rotationDelta) >= 0.00001) {
+        const [pivotX, pivotY] = rigPivotPoint(part, parts);
+        pushRotateScale(pivotX, pivotY, rotationDelta, 1, 1);
+      }
       pushTranslate(current.x - base.x, current.y - base.y);
       transform.opacity = base.opacity > 0
         ? current.opacity / base.opacity : current.opacity;
@@ -964,6 +1225,9 @@ async function buildCustomCharacter(data, overrides = {}) {
       || !Array.isArray(data.assets) || !Array.isArray(data.parts)) {
     throw new Error("スタジオで書き出したファイルではないようです");
   }
+  if (data.parts.length > 600 || data.assets.length > 600) {
+    throw new Error("パーツが多すぎます（600まで）。軽量書き出しを試してね。");
+  }
   // スタジオの範囲プリセット付き（大きな1枚絵＋範囲リグ）の場合
   if (data.chat?.rig?.base) {
     const rig = data.chat.rig;
@@ -972,7 +1236,13 @@ async function buildCustomCharacter(data, overrides = {}) {
       && part.width === rig.base.w && part.height === rig.base.h)
       || data.parts.filter(part => part && data.assets[part.assetIndex]?.data)
         .sort((a, b) => b.width * b.height - a.width * a.height)[0];
-    if (basePart) {
+    const rigNumbersOk = basePart
+      && [basePart.width, basePart.height, rig.centerX, rig.neckY,
+        rig.bottomY].every(value => Number.isFinite(Number(value)))
+      && basePart.width <= 8192 && basePart.height <= 8192
+      && String(data.assets[basePart.assetIndex].data)
+        .startsWith("data:image/");
+    if (rigNumbersOk) {
       const image = await loadImageFromDataUrl(
         data.assets[basePart.assetIndex].data);
       const canvas = document.createElement("canvas");
@@ -1025,9 +1295,14 @@ async function buildCustomCharacter(data, overrides = {}) {
     }
   }
 
+  // 画像は埋め込みデータだけ受け付ける（外部URL読込・巨大寸法防止）
   const hasUsableImage = part => part
-    && data.assets[part.assetIndex]?.data
-    && part.width > 0 && part.height > 0;
+    && typeof data.assets[part.assetIndex]?.data === "string"
+    && data.assets[part.assetIndex].data.startsWith("data:image/")
+    && Number.isFinite(part.width) && Number.isFinite(part.height)
+    && part.width > 0 && part.height > 0
+    && part.width <= 8192 && part.height <= 8192
+    && Number.isFinite(part.x ?? 0) && Number.isFinite(part.y ?? 0);
   const visibleParts = data.parts.filter(part =>
     !String(part?.name || "").startsWith("region:")
     && !expressionKindFromName(part?.name)
@@ -1087,14 +1362,20 @@ async function buildCustomCharacter(data, overrides = {}) {
     id: part.id || `part_${index + 1}`,
     name: part.expressionName || canonicalPartName(part),
     rawName: part.name || "",
-    x: (part.x || 0) - minX,
+    // リグ判定・アンカー／ピボット（スタジオで付けた値をそのまま使う）
+    category: part.category || "",
+    anchorX: Number.isFinite(part.anchorX) ? part.anchorX : null,
+    anchorY: Number.isFinite(part.anchorY) ? part.anchorY : null,
+    pivotX: Number.isFinite(part.pivotX) ? part.pivotX : null,
+    pivotY: Number.isFinite(part.pivotY) ? part.pivotY : null,    x: (part.x || 0) - minX,
     y: (part.y || 0) - minY,
     w: part.width,
     h: part.height,
-    opacity: part.opacity ?? 1,
-    rotation: part.rotation || 0,
-    scaleX: part.scaleX ?? 1,
-    scaleY: part.scaleY ?? 1,
+    opacity: Number.isFinite(part.opacity)
+      ? Math.max(0, Math.min(1, part.opacity)) : 1,
+    rotation: Number.isFinite(part.rotation) ? part.rotation : 0,
+    scaleX: Number.isFinite(part.scaleX) ? part.scaleX : 1,
+    scaleY: Number.isFinite(part.scaleY) ? part.scaleY : 1,
     // スタジオ再生・クリッピング用の参照をそのまま残す
     clipToPartId: part.clipToPartId || null,
     clipMode: part.clipMode || "alpha",
@@ -1145,9 +1426,13 @@ async function buildCustomCharacter(data, overrides = {}) {
     cursorX += item.w + 4;
     shelfH = Math.max(shelfH, item.h);
   }
+  if (cursorY + shelfH + 4 > 16384) {
+    throw new Error(
+      "パーツ画像が大きすぎます。軽量書き出しで小さくしてね。");
+  }
   const atlas = document.createElement("canvas");
   atlas.width = atlasW;
-  atlas.height = cursorY + shelfH + 4;
+  atlas.height = Math.max(1, cursorY + shelfH + 4);
   const actx = atlas.getContext("2d");
   let closedMouth = null;
   for (const item of items) {
@@ -1263,11 +1548,18 @@ export async function initPartsPlayer() {
       // 一度失敗しても、キャッシュを避けて1回だけ取り直す
       let response = null;
       for (const url of [
-        "assets/hanabi-natural.inochi.json?v=2500",
-        "assets/hanabi-natural.inochi.json?v=2500&r=1"
+        "assets/hanabi-main.inochi.json?v=2900",
+        "assets/hanabi-main.inochi.json?v=2900&r=1"
       ]) {
         try {
-          response = await fetch(url);
+          const controller = new AbortController();
+          const timeoutId =
+            setTimeout(() => controller.abort(), 15000);
+          try {
+            response = await fetch(url, { signal: controller.signal });
+          } finally {
+            clearTimeout(timeoutId);
+          }
           if (response.ok) break;
         } catch (error) {
           response = null;
@@ -1392,7 +1684,7 @@ export async function initPartsPlayer() {
   const cycle = hasCustom ? ["es", "maru", "custom"] : ["es", "maru"];
   const nextName = cycle[(cycle.indexOf(characterName) + 1) % cycle.length];
   const nextLabel =
-    localStorage.getItem(`inochiCharacterName_${nextName}`)
+    storageGet(`inochiCharacterName_${nextName}`)
     || (nextName === "maru" ? "花火"
       : nextName === "custom" ? "自作キャラ" : "エス");
   const switchButton = makeSideButton("🔁", "切替", "switch");
@@ -1404,7 +1696,7 @@ export async function initPartsPlayer() {
   // スタジオで作る（Live2Dエディタを新しいタブで開く）
   const studioButton = makeSideButton("🎨", "スタジオ", "studio");
   studioButton.addEventListener("click", () => {
-    window.open(STUDIO_URL, "_blank");
+    window.open(STUDIO_URL, "_blank", "noopener");
   });
 
   // スタジオで書き出したキャラを読み込む
@@ -1420,23 +1712,36 @@ export async function initPartsPlayer() {
     importInput.value = "";
     if (!file) return;
     try {
+      if (file.size > 50 * 1024 * 1024) {
+        throw new Error(
+          "ファイルが大きすぎます（50MBまで）。" +
+          "スタジオの軽量書き出しを試してね。");
+      }
       const text = await file.text();
       const data = JSON.parse(text);
       // 先に組み立てて、動くファイルか確かめてから保存する
       await buildCustomCharacter(data);
       await idbSet("customCharacter", text);
-      const name = String(data.project?.name || "").trim();
+      const name = String(data.project?.name || "").trim().slice(0, 20);
       if (name && name !== "Untitled Model") {
-        localStorage.setItem("inochiCharacterName_custom", name);
+        storageSet("inochiCharacterName_custom", name);
       }
-      localStorage.setItem("inochiCharacter", "custom");
-      alert("自作キャラを読み込みました！");
+      storageSet("inochiCharacter", "custom");
+      const { showNotice } =
+        await import("./confirm-dialog.js?v=2900");
+      await showNotice("自作キャラを読み込みました！");
       location.reload();
     } catch (error) {
       console.error(error);
-      alert("読み込めませんでした: " + error.message
+      const { showNotice } =
+        await import("./confirm-dialog.js?v=2900")
+          .catch(() => ({ showNotice: null }));
+      const message = "読み込めませんでした: "
+        + (error?.message || error)
         + "\nスタジオの「チャット用に書き出し」で作った"
-        + "ファイルを選んでね。");
+        + "ファイルを選んでね。";
+      if (showNotice) await showNotice(message);
+      else alert(message);
     }
   });
 
@@ -1444,14 +1749,22 @@ export async function initPartsPlayer() {
   if (hasCustom) {
     const deleteButton = makeSideButton("🗑️", "削除", "delete");
     deleteButton.addEventListener("click", async () => {
-      if (!confirm("保存した自作キャラを削除しますか？")) return;
+      const { showConfirm } =
+        await import("./confirm-dialog.js?v=2900")
+          .catch(() => ({ showConfirm: null }));
+      const confirmed = showConfirm
+        ? await showConfirm(
+          "保存した自作キャラを削除しますか？\n会話履歴は残ります。",
+          { confirmLabel: "削除する" })
+        : confirm("保存した自作キャラを削除しますか？");
+      if (!confirmed) return;
       try {
         await idbDelete("customCharacter");
       } catch (error) {
         console.warn(error);
       }
       if (characterName === "custom") {
-        localStorage.setItem("inochiCharacter", "es");
+        storageSet("inochiCharacter", "es");
       }
       location.reload();
     });
@@ -1475,7 +1788,7 @@ export async function initPartsPlayer() {
 
   // キャラ名に合わせて入力欄などの表示を変える
   const charLabel =
-    localStorage.getItem(`inochiCharacterName_${characterName}`)
+    storageGet(`inochiCharacterName_${characterName}`)
     || (characterName === "maru" ? "花火"
       : characterName === "custom" ? "自作キャラ" : "エス");
   const inputElement = document.getElementById("input");
@@ -1530,7 +1843,7 @@ export async function initPartsPlayer() {
   const transformKey = `inochiCharTransform_${characterName}`;
   const userTransform = { dx: 0, dy: 0, zoom: 1 };
   try {
-    const saved = JSON.parse(localStorage.getItem(transformKey) || "null");
+    const saved = JSON.parse(storageGet(transformKey) || "null");
     if (saved) {
       userTransform.dx = Math.max(-0.6, Math.min(0.6, +saved.dx || 0));
       userTransform.dy = Math.max(-0.5, Math.min(0.5, +saved.dy || 0));
@@ -1540,7 +1853,7 @@ export async function initPartsPlayer() {
   } catch (error) { /* 保存が壊れていたら初期位置 */ }
   const saveTransform = () => {
     try {
-      localStorage.setItem(transformKey, JSON.stringify(userTransform));
+      storageSet(transformKey, JSON.stringify(userTransform));
     } catch (error) { /* 保存できなくても表示は続ける */ }
   };
   window.resetCharacterTransform = () => {
@@ -1673,7 +1986,7 @@ export async function initPartsPlayer() {
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.max(1, Math.round(rect.width * dpr));
     canvas.height = Math.max(1, Math.round(rect.height * dpr));
   }
@@ -1777,6 +2090,9 @@ export async function initPartsPlayer() {
     const rows = Math.max(1, Math.min(8, Math.round(part.h / 34)));
     const ax = srcAx ?? part.ax;
     const ay = srcAy ?? part.ay;
+    // 付けた回転・拡縮もアンカー／ピボット中心（中心拡縮にしない）
+    const [rigAnchorX, rigAnchorY] = rigAnchorPoint(part);
+    const [rigPivotX, rigPivotY] = rigPivotPoint(part, PARTS);
 
     // 頂点グリッド（変形後の座標）を先に計算
     const grid = [];
@@ -1814,15 +2130,17 @@ export async function initPartsPlayer() {
         }
         // スタジオ側で付けた回転（度）・拡縮も反映する
         if (part.rotation || (part.scaleX ?? 1) !== 1 || (part.scaleY ?? 1) !== 1) {
-          const cx = part.x + part.w / 2;
-          const cy = part.y + part.h / 2;
-          const rx = (px - cx) * (part.scaleX ?? 1);
-          const ry = (py - cy) * (part.scaleY ?? 1);
+          // スタジオ側と同じ: アンカー中心に拡縮してから
+          // ピボット（頭パーツは首）中心に回す
+          const scaledX = rigAnchorX + (px - rigAnchorX) * (part.scaleX ?? 1);
+          const scaledY = rigAnchorY + (py - rigAnchorY) * (part.scaleY ?? 1);
           const rotationRad = (part.rotation || 0) * Math.PI / 180;
           const cos = Math.cos(rotationRad);
           const sin = Math.sin(rotationRad);
-          px = cx + rx * cos - ry * sin;
-          py = cy + rx * sin + ry * cos;
+          px = rigPivotX + (scaledX - rigPivotX) * cos
+            - (scaledY - rigPivotY) * sin;
+          py = rigPivotY + (scaledX - rigPivotX) * sin
+            + (scaledY - rigPivotY) * cos;
         }
         grid[row].push([px, py]);
       }
@@ -2025,6 +2343,9 @@ export async function initPartsPlayer() {
     const { centerX, neckY, waistY, headTopY } = CFG;
     const breath = param.breath;
     const headAngle = param.angleZ;
+    // 首かしげの軸はスタジオ再生と同じ首ピボットにそろえる
+    const neckPivot = estimateRigNeckPivot(PARTS)
+      || { x: centerX, y: neckY };
 
     return (x, y, part) => {
       const name = part.name;
@@ -2039,14 +2360,18 @@ export async function initPartsPlayer() {
       dx += (x - centerX) * breath * 0.016 * chest;
 
       // 首かしげ：首を軸に回転。重みは首まわりで
-      // なめらかに変わるので、あごと首の間に隙間が出ない
-      const headWeight = smoothstep(neckY + 55, neckY - 35, y);
+      // なめらかに変わるので、あごと首の間に隙間が出ない。
+      // ただし体パーツ（服・腕・首・猫・しっぽ等）は
+      // 顔の傾きでは一切動かさない（首かしげで体が傾く原因だった）
+      const headWeight = isRigBodyPart(part)
+        ? 0
+        : smoothstep(neckY + 55, neckY - 35, y);
       if (headWeight > 0) {
         const angle = headAngle * headWeight;
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
-        const rx = x - centerX;
-        const ry = y - neckY;
+        const rx = x - neckPivot.x;
+        const ry = y - neckPivot.y;
         dx += rx * cos - ry * sin - rx;
         dy += rx * sin + ry * cos - ry;
         // 視線方向へ頭全体が少し寄る（顔の中心ほど大きく＝奥行き感）
@@ -2134,31 +2459,59 @@ export async function initPartsPlayer() {
         dy += param.eyeBallY * 1.1;
       }
 
-      // まばたき：目の中心へ向けて縦に潰れる（まつ毛も一緒に残る）
+      // まばたき：下まぶた（アンカー 0.88）を固定して上まぶたが
+      // 降りる。閉じた線は真ん中が少し下がる曲線にし、
+      // 真っ直ぐな線に潰れないようにする（まつ毛も一緒に残る）。
+      // パーツに付けた回転は描画時に後から掛かるので、
+      // 目の傾きにもそのまま沿う。
       if (
         name.startsWith("eyelash") || name.startsWith("eyewhite")
         || name.startsWith("irides") || name.startsWith("expr-eye-")
+        || (name.startsWith("eye") && !name.startsWith("eyebrow"))
       ) {
-        const eyeCenterY = part.y + part.h / 2;
-        dy += (eyeCenterY - y) * (1 - param.eyeOpen) * 0.92;
+        const blinkAmount = (1 - param.eyeOpen) * 0.92;
+        const [, anchorY] = rigAnchorPoint(part);
+        const u = clamp01((x - part.x) / Math.max(1, part.w));
+        const lidCurve = Math.sin(Math.PI * u);
+        dy += (anchorY - y) * blinkAmount
+          + part.h * 0.07 * blinkAmount * lidCurve;
       }
 
-      // 口：上唇を固定して下側だけ少し開く
+      // 口：上唇（アンカー 0.12）を固定して下側だけ少し開く。
+      // 口パクで口の場所自体は上下しない
       if (name === "mouth" || name === "expr-smile") {
-        dy += Math.max(0, y - (part.y + 2)) * param.mouthOpen * 0.34;
+        const [, anchorY] = rigAnchorPoint(part);
+        dy += Math.max(0, y - anchorY) * param.mouthOpen * 0.34;
       }
 
       return [dx, dy];
     };
   }
 
+  const characterAreaEl = document.getElementById("characterArea");
+  const closedMouthPart =
+    PARTS.find(part => part.name === "expr-closed-mouth") || null;
+  const smileMouthPart =
+    PARTS.find(part => part.name === "expr-smile") || null;
+  const hasMouthPart = PARTS.some(part => part.name === "mouth");
+  let lastDisplay = "";
+  let lastReducedDrawAt = 0;
+
   function frame(now) {
     requestAnimationFrame(frame);
 
-    // VRM表示中は隠す
-    const vrmMode = img.style.display === "none";
-    canvas.style.display = vrmMode ? "none" : "";
+    // VRM表示中は隠して描画も止める
+    const vrmMode =
+      characterAreaEl?.classList.contains("vrm-mode") === true;
+    const display = vrmMode ? "none" : "";
+    if (display !== lastDisplay) {
+      canvas.style.display = display;
+      lastDisplay = display;
+    }
     if (vrmMode || document.hidden) return;
+    // 動きを減らす設定では描画頻度を落とす
+    if (reduced && now - lastReducedDrawAt < 100) return;
+    lastReducedDrawAt = now;
 
     const t = now / 1000;
     const frameDt = Math.max(0.001,
@@ -2381,7 +2734,6 @@ export async function initPartsPlayer() {
           }
         })
       : new Map();
-    const exprPart = name => PARTS.find(part => part.name === name);
     for (const part of DRAW_ORDER) {
       if (part.name.startsWith("expr-eye-")) {
         // 閉じ目差分：まばたき・笑顔で目が閉じるほど濃く出す
@@ -2397,8 +2749,8 @@ export async function initPartsPlayer() {
       } else if (part.name === "mouth") {
         // 普段は閉じ口、笑顔では笑顔の口、話すときは開き口。
         // 本物の差分があればそれを使い、無ければ手描きの閉じ口
-        const closedPart = exprPart("expr-closed-mouth");
-        const smilePart = exprPart("expr-smile");
+        const closedPart = closedMouthPart;
+        const smilePart = smileMouthPart;
         const smileAlpha = smilePart
           ? param.smileForm * (1 - param.mouthForm) : 0;
         const closedAlpha =
@@ -2424,9 +2776,9 @@ export async function initPartsPlayer() {
       }
     }
     // 口パーツ自体が無いキャラでも、差分だけあれば出す
-    if (!PARTS.some(part => part.name === "mouth")) {
-      const closedPart = exprPart("expr-closed-mouth");
-      const smilePart = exprPart("expr-smile");
+    if (!hasMouthPart) {
+      const closedPart = closedMouthPart;
+      const smilePart = smileMouthPart;
       if (smilePart && param.smileForm > 0.01) {
         drawPartMesh(smilePart, warp, param.smileForm);
       }
@@ -2447,6 +2799,12 @@ export {
   canonicalPartName,
   buildStudioData,
   evaluateStudioFrame,
+  repairStudioRigBindings,
+  rigAnchorPoint,
+  rigPivotPoint,
+  estimateRigNeckPivot,
+  isRigHeadPart,
+  isRigBodyPart,
   interpolateTrackValue,
   studioBindingValue,
   expressionKindFromName,
