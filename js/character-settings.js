@@ -6,7 +6,7 @@
 import {
   getCharacterName,
   saveCharacterName
-} from "./prompt.js";
+} from "./prompt.js?v=2900";
 
 export function initCharacterSettings(character) {
   const promptEditor = document.getElementById("promptEditor");
@@ -14,7 +14,8 @@ export function initCharacterSettings(character) {
     return;
   }
 
-  const label = document.createElement("div");
+  const label = document.createElement("label");
+  label.htmlFor = "characterNameInput";
   label.className = "settings-description";
   label.textContent = "キャラクターの名前";
   label.style.marginTop = "12px";
