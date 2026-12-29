@@ -16,7 +16,9 @@ export function initHomeDashboard() {
   function loadData(key) {
     try {
       const data = JSON.parse(localStorage.getItem(key) || "[]");
-      return Array.isArray(data) ? data : [];
+      return Array.isArray(data)
+        ? data.filter(item => item && typeof item === "object")
+        : [];
     } catch {
       return [];
     }
@@ -55,7 +57,7 @@ export function initHomeDashboard() {
     const events = loadData("inochi_events")
       .filter(item => item.date === today)
       .sort((a, b) =>
-        (a.time || "").localeCompare(b.time || "")
+        String(a.time || "").localeCompare(String(b.time || ""))
       );
 
     const todos = loadData("inochi_todos")
@@ -63,7 +65,7 @@ export function initHomeDashboard() {
       .sort((a, b) => {
         if (!a.due) return 1;
         if (!b.due) return -1;
-        return a.due.localeCompare(b.due);
+        return String(a.due).localeCompare(String(b.due));
       });
 
     eventsArea.replaceChildren();
@@ -146,8 +148,10 @@ export function initHomeDashboard() {
 
   refresh();
 
-  setInterval(updateClock, 1000);
-  setInterval(updateLists, 3000);
+  // 時計は分表示なので頻繁な更新は不要。
+  // 一覧は変更通知で即時更新し、定期確認は保険としてゆっくりに
+  setInterval(() => { if (!document.hidden) updateClock(); }, 15000);
+  setInterval(() => { if (!document.hidden) updateLists(); }, 30000);
 
   window.addEventListener("inochi-data-change", refresh);
   window.addEventListener("storage", refresh);
