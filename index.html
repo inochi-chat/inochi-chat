@@ -17,9 +17,9 @@
   }
   </script>
 
-  <link rel="stylesheet" href="./css/main.css">
-  <link rel="stylesheet" href="./css/game-ui.css?v=2600">
-  <link rel="stylesheet" href="./css/polish.css?v=2600">
+  <link rel="stylesheet" href="./css/main.css?v=2900">
+  <link rel="stylesheet" href="./css/game-ui.css?v=2900">
+  <link rel="stylesheet" href="./css/polish.css?v=2900">
 </head>
 
 <body>
@@ -46,7 +46,7 @@
         <img
           id="characterImage"
           class="character-image"
-          src="es_hq.png?v=2600"
+          src="es_hq.png?v=2900"
           alt="エス"
         >
         <canvas id="vrmCanvas"></canvas>
@@ -83,11 +83,11 @@
 
     
     <!-- ES REPLY -->
-    <div id="esReply" class="es-reply"></div>
+    <div id="esReply" class="es-reply" aria-live="polite"></div>
 
     <!-- CHAT -->
     <section class="chat">
-      <div id="thinking" class="thinking">
+      <div id="thinking" class="thinking" role="status">
         エスが考えています…
       </div>
 
@@ -95,6 +95,7 @@
         <input
           id="input"
           type="text"
+          aria-label="メッセージ入力"
           placeholder="エスに話しかけてね…"
           autocomplete="off"
         >
@@ -106,7 +107,7 @@
     <aside id="historyPanel" class="history-panel">
       <div class="history-header">
         <span>過去の会話</span>
-        <button id="historyClose" type="button">×</button>
+        <button id="historyClose" aria-label="会話履歴を閉じる" type="button">×</button>
       </div>
 
       <div id="historyContent" class="history-content">
@@ -127,7 +128,7 @@
 
     <div class="settings-header">
       <div class="settings-title">⚙️ 設定</div>
-      <button id="settingsClose" class="settings-close" type="button">×</button>
+      <button id="settingsClose" aria-label="設定を閉じる" class="settings-close" type="button">×</button>
     </div>
 
     
@@ -250,7 +251,7 @@
       </div>
 
       <textarea
-        id="promptEditor"
+        id="promptEditor" aria-label="性格・会話設定"
         placeholder="エスの性格や口調を入力..."
         style="width:100%;min-height:260px;box-sizing:border-box;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--border);background:rgba(15,19,42,.8);color:white;font-size:14px;line-height:1.6;resize:vertical;"
       ></textarea>
@@ -279,7 +280,7 @@
   </div>
 
   <textarea
-    id="memoryInput"
+    id="memoryInput" aria-label="覚えてほしいこと"
     placeholder="例：好きな食べ物はカレー"
     maxlength="500"
     style="width:100%;min-height:80px;box-sizing:border-box;margin-top:12px;padding:12px;border-radius:12px;background:rgba(15,19,42,.8);color:white;"
@@ -358,7 +359,7 @@
 
     <div class="settings-header">
       <div class="settings-title">✦ MY DAILY SPACE</div>
-      <button id="dailyToolsClose" class="settings-close" type="button">×</button>
+      <button id="dailyToolsClose" aria-label="日常機能を閉じる" class="settings-close" type="button">×</button>
     </div>
 
     <!-- DASHBOARD -->
@@ -473,9 +474,9 @@
       <div class="settings-section-title">📅 カレンダー</div>
 
       <div class="calendar-navigation">
-        <button id="calendarPrev" type="button">‹</button>
+        <button id="calendarPrev" aria-label="前の月" type="button">‹</button>
         <strong id="calendarMonth">年月</strong>
-        <button id="calendarNext" type="button">›</button>
+        <button id="calendarNext" aria-label="次の月" type="button">›</button>
       </div>
 
       <button id="calendarToday" class="calendar-today" type="button">
@@ -493,7 +494,7 @@
 
       <form id="eventForm">
         <input
-          id="eventTitle"
+          id="eventTitle" aria-label="予定名"
           type="text"
           maxlength="100"
           placeholder="予定の名前"
@@ -525,7 +526,7 @@
       <div class="settings-section-title">✅ ToDoリスト</div>
 
       <form id="todoForm" class="task-form">
-        <input id="todoTitle" type="text" maxlength="100" placeholder="やることを入力" required>
+        <input id="todoTitle" aria-label="やること" type="text" maxlength="100" placeholder="やることを入力" required>
         <label class="daily-label" for="todoDue">期限（任意）</label>
         <input id="todoDue" type="date">
         <button class="settings-button-wide" type="submit">ToDoを追加</button>
@@ -540,7 +541,7 @@
       <div class="settings-section-title">🛒 買い物メモ</div>
 
       <form id="shoppingForm" class="task-form">
-        <input id="shoppingName" type="text" maxlength="100" placeholder="買うものを入力" required>
+        <input id="shoppingName" aria-label="買うもの" type="text" maxlength="100" placeholder="買うものを入力" required>
         <button class="settings-button-wide" type="submit">買い物メモに追加</button>
       </form>
 
@@ -557,7 +558,7 @@
       <div class="settings-section-title">🌱 毎日の習慣チェック</div>
 
       <form id="habitForm" class="task-form">
-        <input id="habitName" type="text" maxlength="100" placeholder="続けたい習慣を入力" required>
+        <input id="habitName" aria-label="習慣" type="text" maxlength="100" placeholder="続けたい習慣を入力" required>
         <button class="settings-button-wide" type="submit">習慣を追加</button>
       </form>
 
@@ -574,7 +575,7 @@
       <div class="settings-section-title">🔔 リマインダー</div>
 
       <form id="reminderForm" class="task-form">
-        <input id="reminderTitle" type="text" maxlength="100" placeholder="通知したい内容" required>
+        <input id="reminderTitle" aria-label="通知する内容" type="text" maxlength="100" placeholder="通知したい内容" required>
 
         <label class="daily-label" for="reminderAt">通知する日時</label>
         <input id="reminderAt" type="datetime-local" required>
@@ -605,7 +606,7 @@
 
     <div class="settings-header">
       <div class="settings-title">🕺 ポーズ編集</div>
-      <button id="poseCloseButton" class="settings-close" type="button">×</button>
+      <button id="poseCloseButton" aria-label="ポーズ編集を閉じる" class="settings-close" type="button">×</button>
     </div>
 
     <div class="settings-section">
@@ -624,7 +625,7 @@
 </div>
 
 <!-- MAIN JAVASCRIPT -->
-<script type="module" src="./js/main.js?v=2600"></script>
+<script type="module" src="./js/main.js?v=2900"></script>
 
 </body>
 </html>
