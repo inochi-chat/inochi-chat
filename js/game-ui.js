@@ -7,25 +7,33 @@
 
 const CHARACTERS = ["es", "maru", "custom"];
 
+// localStorage が使えない環境でも画面全体を止めない
+function storageGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* 続行 */ }
+}
+
 function currentCharacter() {
   const fromUrl = new URLSearchParams(location.search).get("char");
-  const saved = localStorage.getItem("inochiCharacter");
+  const saved = storageGet("inochiCharacter");
   const character = fromUrl || saved || "es";
   return CHARACTERS.includes(character) ? character : "es";
 }
 
 function characterLabel(character) {
-  return localStorage.getItem(`inochiCharacterName_${character}`)
+  return storageGet(`inochiCharacterName_${character}`)
     || (character === "maru" ? "花火"
       : character === "custom" ? "自作キャラ" : "エス");
 }
 
 function conversationCount(character) {
   try {
-    const saved = localStorage.getItem(
+    const saved = storageGet(
       `inochiChatHistory_${character}`)
       || (character === "es"
-        ? localStorage.getItem("inochiChatHistory") : null);
+        ? storageGet("inochiChatHistory") : null);
     const messages = JSON.parse(saved || "[]");
     if (!Array.isArray(messages)) return 0;
     return messages.filter(item =>
@@ -38,8 +46,8 @@ function conversationCount(character) {
 
 function tapCount(character) {
   const value = Number(
-    localStorage.getItem(`inochiTapCount_${character}`) || 0);
-  return Number.isFinite(value) ? value : 0;
+    storageGet(`inochiTapCount_${character}`) || 0);
+  return Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
 export function initGameUi() {
@@ -50,9 +58,9 @@ export function initGameUi() {
   const label = characterLabel(character);
 
   // 日付・時間・予定カードは見える状態を初期表示にする
-  if (!localStorage.getItem("inochiScheduleCardShown")) {
-    localStorage.setItem("inochiDashboardCollapsed", "false");
-    localStorage.setItem("inochiScheduleCardShown", "1");
+  if (!storageGet("inochiScheduleCardShown")) {
+    storageSet("inochiDashboardCollapsed", "false");
+    storageSet("inochiScheduleCardShown", "1");
   }
 
   // ---- 上部HUD（日付・会話数・なかよし度） ----
@@ -99,9 +107,15 @@ export function initGameUi() {
       `Lv.${Math.floor(talks / 20) + 1}`;
   }
   refreshHud();
-  setInterval(refreshHud, 30000);
+  setInterval(() => { if (!document.hidden) refreshHud(); }, 30000);
   if (reply) {
-    new MutationObserver(refreshHud).observe(reply, {
+    // 台詞は1文字ずつ変わるので、そのたびに履歴を読み直さない。
+    // 最後の変化から少し待って1回だけ更新する
+    let hudTimer = 0;
+    new MutationObserver(() => {
+      clearTimeout(hudTimer);
+      hudTimer = setTimeout(refreshHud, 800);
+    }).observe(reply, {
       childList: true, characterData: true, subtree: true
     });
   }
@@ -110,6 +124,7 @@ export function initGameUi() {
   const mood = plate.querySelector(".game-mood");
   const thinking = document.getElementById("thinking");
   setInterval(() => {
+    if (document.hidden) return;
     const thinkingVisible = thinking
       && thinking.style.display === "block"
       && thinking.textContent.trim();
@@ -185,7 +200,7 @@ export function initGameUi() {
       if (event.target.closest(
         "button, input, textarea, a, .home-dashboard")) return;
       const taps = tapCount(character) + 1;
-      localStorage.setItem(
+      storageSet(
         `inochiTapCount_${character}`, String(taps));
       refreshHud();
       window.setExpression?.("smile");
