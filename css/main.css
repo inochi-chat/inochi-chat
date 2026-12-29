@@ -1,15 +1,15 @@
-@import url("./variables.css");
-@import url("./base.css");
-@import url("./theme.css");
-@import url("./layout.css");
-@import url("./header.css");
-@import url("./character.css");
-@import url("./animation.css");
-@import url("./chat.css");
-@import url("./history.css");
-@import url("./settings.css");
-@import url("./message.css");
-@import url("./responsive.css");
+@import url("./variables.css?v=2900");
+@import url("./base.css?v=2900");
+@import url("./theme.css?v=2900");
+@import url("./layout.css?v=2900");
+@import url("./header.css?v=2900");
+@import url("./character.css?v=2900");
+@import url("./animation.css?v=2900");
+@import url("./chat.css?v=2900");
+@import url("./history.css?v=2900");
+@import url("./settings.css?v=2900");
+@import url("./message.css?v=2900");
+@import url("./responsive.css?v=2900");
 
 /* =========================
    INOCHI CYBER POP MAIN UI
