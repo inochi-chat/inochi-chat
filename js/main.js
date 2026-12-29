@@ -1,22 +1,15 @@
 
-import * as THREE from "three";
+import { handleLocalCommand } from "./ai-commands.js?v=2900";
+import { showConfirm } from "./confirm-dialog.js?v=2900";
 
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { handleLocalCommand } from "./ai-commands.js";
-
-import {
-  VRMLoaderPlugin,
-  VRMUtils
-} from "@pixiv/three-vrm";
-
-import { initChat } from "./chat.js?v=2600";
-import { initVoice } from "./voice.js?v=2600";
-import { initSettings } from "./settings.js";
-import { initVRM } from "./vrm.js";
-import { initDailyTools } from "./daily-tools.js";
-import { initTasks } from "./tasks.js";
-import { initCyberDashboard } from "./cyber-dashboard.js";
-import { initHomeDashboard } from "./home-dashboard.js";
+import { initChat } from "./chat.js?v=2900";
+import { initVoice } from "./voice.js?v=2900";
+import { initSettings } from "./settings.js?v=2900";
+import { initVRM } from "./vrm.js?v=2900";
+import { initDailyTools } from "./daily-tools.js?v=2900";
+import { initTasks } from "./tasks.js?v=2900";
+import { initCyberDashboard } from "./cyber-dashboard.js?v=2900";
+import { initHomeDashboard } from "./home-dashboard.js?v=2900";
 
 import {
   getSystemPrompt,
@@ -25,11 +18,11 @@ import {
   getCurrentCharacter,
   getCharacterName,
   applyCharacterName
-} from "./prompt.js";
+} from "./prompt.js?v=2900";
 
-import { initCharacterSettings } from "./character-settings.js?v=2600";
+import { initCharacterSettings } from "./character-settings.js?v=2900";
 
-import { createGeminiClient } from "./gemini.js?v=2600";
+import { createGeminiClient } from "./gemini.js?v=2900";
 
 import {
   loadMemories,
@@ -39,20 +32,20 @@ import {
   loadMemorySuggestions,
   addMemorySuggestion,
   removeMemorySuggestion
-} from "./memory.js?v=2600";
+} from "./memory.js?v=2900";
 
 import {
   loadChatHistory,
   updateHistoryPrompt,
   resetChatHistory,
   getHistoryCharacter
-} from "./history.js?v=2600";
+} from "./history.js?v=2900";
 
-import { initEsReply } from "./es-reply.js?v=2600";
-import { startEsLoginGreeting } from "./greeting.js?v=2600";
-import { initApp } from "./app.js";
-import { initGameUi } from "./game-ui.js?v=2600";
-import { initPolish } from "./polish.js?v=2600";
+import { initEsReply } from "./es-reply.js?v=2900";
+import { startEsLoginGreeting } from "./greeting.js?v=2900";
+import { initApp } from "./app.js?v=2900";
+import { initGameUi } from "./game-ui.js?v=2900";
+import { initPolish } from "./polish.js?v=2900";
 
 // 自動挨拶の内部文が履歴に残っていたら先に取り除く
 // （HUDの会話数・Lv計算より前にやる）
@@ -101,14 +94,18 @@ const poseStatus = document.getElementById("poseStatus");
 // =========================
 
 if (voiceToggle) {
-  const savedVoice = localStorage.getItem("voiceEnabled");
-  voiceToggle.checked = savedVoice === "true";
+  try {
+    voiceToggle.checked =
+      localStorage.getItem("voiceEnabled") === "true";
+  } catch { /* 読めなければOFFのまま */ }
 
   voiceToggle.addEventListener("change", () => {
-    localStorage.setItem(
-      "voiceEnabled",
-      String(voiceToggle.checked)
-    );
+    try {
+      localStorage.setItem(
+        "voiceEnabled",
+        String(voiceToggle.checked)
+      );
+    } catch { /* 保存できなくても切替は効く */ }
   });
 }
 
@@ -138,8 +135,11 @@ const CURRENT_CHARACTER = getCurrentCharacter();
 const HISTORY_CHARACTER = getHistoryCharacter();
 const HISTORY_CHARACTER_NAME =
   HISTORY_CHARACTER === "custom"
-    ? localStorage.getItem("inochiCharacterName_custom")
-      || "自作キャラ"
+    ? (() => {
+        try {
+          return localStorage.getItem("inochiCharacterName_custom");
+        } catch { return null; }
+      })() || "自作キャラ"
     : getCharacterName(HISTORY_CHARACTER);
 let SYSTEM_PROMPT = getSystemPrompt(CURRENT_CHARACTER);
 
@@ -191,7 +191,9 @@ const usageUpdatedAt =
 const refreshUsageButton =
   document.getElementById("refreshUsageButton");
 
+let usageLoading = false;
 async function loadUsage() {
+  if (usageLoading) return;
   if (
     !chatUsageText ||
     !chatUsageBar ||
@@ -204,15 +206,19 @@ async function loadUsage() {
     return;
   }
 
+  usageLoading = true;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch(workerUrl, {
       method: "GET",
-      cache: "no-store"
+      cache: "no-store",
+      signal: controller.signal
     });
 
-    const result = await response.json();
+    const result = await response.json().catch(() => null);
 
-    if (!response.ok || !result.success || !result.usage) {
+    if (!response.ok || !result?.success || !result.usage) {
       throw new Error("利用状況を取得できませんでした");
     }
 
@@ -264,6 +270,9 @@ async function loadUsage() {
 
     usageUpdatedAt.textContent =
       "利用状況の取得に失敗しました";
+  } finally {
+    clearTimeout(timeoutId);
+    usageLoading = false;
   }
 }
 
@@ -340,12 +349,12 @@ initChat({
 // PROMPT SAVE
 // =========================
 
-if (savePromptButton) {
+if (savePromptButton && promptEditor) {
   savePromptButton.addEventListener("click", () => {
     const newPrompt = promptEditor.value.trim();
 
     if (!newPrompt) {
-      promptStatus.textContent = "プロンプトを入力してね。";
+      if (promptStatus) promptStatus.textContent = "プロンプトを入力してね。";
       return;
     }
 
@@ -355,7 +364,7 @@ if (savePromptButton) {
     updateHistoryPrompt(
       chatHistory, SYSTEM_PROMPT, HISTORY_CHARACTER);
 
-    promptStatus.textContent =
+    if (promptStatus) promptStatus.textContent =
       `${getCharacterName(CURRENT_CHARACTER)}の設定を保存したよ！次の返事から反映されます。`;
   });
 }
@@ -364,7 +373,7 @@ if (savePromptButton) {
 // PROMPT RESET
 // =========================
 
-if (resetPromptButton) {
+if (resetPromptButton && promptEditor) {
   resetPromptButton.addEventListener("click", () => {
     SYSTEM_PROMPT = getDefaultPrompt(CURRENT_CHARACTER);
 
@@ -374,7 +383,7 @@ if (resetPromptButton) {
     updateHistoryPrompt(
       chatHistory, SYSTEM_PROMPT, HISTORY_CHARACTER);
 
-    promptStatus.textContent =
+    if (promptStatus) promptStatus.textContent =
       "初期設定に戻したよ！";
   });
 }
@@ -384,7 +393,13 @@ if (resetPromptButton) {
 // =========================
 
 if (resetButton) {
-  resetButton.addEventListener("click", () => {
+  resetButton.addEventListener("click", async () => {
+    const confirmed = await showConfirm(
+      `${HISTORY_CHARACTER_NAME}との会話履歴を消しますか？\n` +
+      "ほかのキャラの履歴は残ります。この操作は戻せません。",
+      { confirmLabel: "消す" }
+    );
+    if (!confirmed) return;
     // リセットは今のキャラの履歴だけ
     resetChatHistory({
       chatHistory,
@@ -412,15 +427,16 @@ const cacheStatus =
 
 if (clearCacheButton) {
   clearCacheButton.addEventListener("click", async () => {
-    const confirmed = window.confirm(
-      "イノチチャットの一時キャッシュを削除する？\n会話履歴や設定は削除されません。"
+    const confirmed = await showConfirm(
+      "イノチチャットの一時キャッシュを削除する？\n会話履歴や設定は削除されません。",
+      { confirmLabel: "削除する" }
     );
 
     if (!confirmed) return;
 
     try {
       if (!("caches" in window)) {
-        cacheStatus.textContent =
+        if (cacheStatus) cacheStatus.textContent =
           "このブラウザではキャッシュ削除に対応していません。";
         return;
       }
@@ -438,7 +454,7 @@ if (clearCacheButton) {
         if (deleted) deletedCount++;
       }
 
-      cacheStatus.textContent =
+      if (cacheStatus) cacheStatus.textContent =
         deletedCount > 0
           ? `${deletedCount}個の一時キャッシュを削除しました。`
           : "削除対象の一時キャッシュはありませんでした。";
@@ -446,7 +462,7 @@ if (clearCacheButton) {
     } catch (error) {
       console.error("キャッシュ削除エラー:", error);
 
-      cacheStatus.textContent =
+      if (cacheStatus) cacheStatus.textContent =
         "キャッシュ削除に失敗しました。";
     }
   });
@@ -458,10 +474,6 @@ if (clearCacheButton) {
 // =========================
 
 initVRM({
-  THREE,
-  GLTFLoader,
-  VRMLoaderPlugin,
-  VRMUtils,
   characterArea,
   vrmCanvas,
   vrmLoadButton,
@@ -546,7 +558,7 @@ function renderMemories() {
     button.addEventListener("click", () => {
       deleteMemory(index);
       renderMemories();
-      memoryStatus.textContent = "記憶を削除したよ。";
+      if (memoryStatus) memoryStatus.textContent = "記憶を削除したよ。";
     });
 
     item.append(text, button);
@@ -554,12 +566,14 @@ function renderMemories() {
   });
 }
 
-if (addMemoryButton) {
+if (addMemoryButton && memoryInput) {
   addMemoryButton.addEventListener("click", () => {
     const value = memoryInput.value.trim();
 
     if (!value) {
-      memoryStatus.textContent = "覚えてほしいことを入力してね。";
+      if (memoryStatus) {
+        memoryStatus.textContent = "覚えてほしいことを入力してね。";
+      }
       return;
     }
 
@@ -569,7 +583,7 @@ if (addMemoryButton) {
 
     memoryInput.value = "";
 
-    memoryStatus.textContent =
+    if (memoryStatus) memoryStatus.textContent =
       memories.length > beforeCount
         ? `${HISTORY_CHARACTER_NAME}が覚えたよ！`
         : "その内容はすでに記憶しているよ。";
@@ -579,16 +593,19 @@ if (addMemoryButton) {
 }
 
 if (clearMemoriesButton) {
-  clearMemoriesButton.addEventListener("click", () => {
-    const confirmed = window.confirm(
-      "保存した長期記憶をすべて削除する？"
+  clearMemoriesButton.addEventListener("click", async () => {
+    const confirmed = await showConfirm(
+      "保存した長期記憶をすべて削除する？\nこの操作は戻せません。",
+      { confirmLabel: "削除する" }
     );
 
     if (!confirmed) return;
 
     clearMemories();
 
-    memoryStatus.textContent = "すべての記憶を削除したよ。";
+    if (memoryStatus) {
+      memoryStatus.textContent = "すべての記憶を削除したよ。";
+    }
 
     renderMemories();
   });
@@ -668,24 +685,32 @@ console.log("イノチチャット起動完了");
 // 他の機能が止まらないように最後に読み込む
 // =========================
 
-import("./blink.js?v=2600")
+import("./blink.js?v=2900")
   .then(({ initBlink }) => initBlink())
   .catch(error => {
     console.warn("瞬きを読み込めませんでした:", error);
   });
 
-import("./parts-player.js?v=2600")
+import("./parts-player.js?v=2900")
   .then(({ initPartsPlayer }) => initPartsPlayer())
-  .catch(() => {});
+  .catch(error => {
+    console.warn("追加機能を読み込めませんでした:", error);
+  });
 
-import("./background.js?v=2600")
+import("./background.js?v=2900")
   .then(({ initBackground }) => initBackground())
-  .catch(() => {});
+  .catch(error => {
+    console.warn("追加機能を読み込めませんでした:", error);
+  });
 
-import("./ui-tweaks.js?v=2600")
+import("./ui-tweaks.js?v=2900")
   .then(({ initUiTweaks }) => initUiTweaks())
-  .catch(() => {});
+  .catch(error => {
+    console.warn("追加機能を読み込めませんでした:", error);
+  });
 
-import("./features-all.js?v=2600")
+import("./features-all.js?v=2900")
   .then(({ initializeFeaturesAll }) => initializeFeaturesAll())
-  .catch(() => {});
+  .catch(error => {
+    console.warn("追加機能を読み込めませんでした:", error);
+  });
