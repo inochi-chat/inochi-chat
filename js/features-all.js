@@ -31,6 +31,8 @@ export function detectEmotion(text) {
 const BG_KEY = "inochiCustomBackground";
 
 function applyBackground(dataUrl) {
+  // 保存値が画像データでなければ使わない（CSS注入・外部読込防止）
+  if (dataUrl && !/^data:image\//.test(dataUrl)) dataUrl = null;
   let layer = document.getElementById("customBackgroundLayer");
   // 動く風景キャンバスは不透明なので、読み込んだ背景を
   // 隠してしまわないよう、カスタム背景の間は止めて隠す
@@ -49,7 +51,7 @@ function applyBackground(dataUrl) {
       "background-size:cover;background-position:center;";
     document.body.prepend(layer);
   }
-  layer.style.backgroundImage = `url(${dataUrl})`;
+  layer.style.backgroundImage = `url("${dataUrl}")`;
 }
 
 export function initializeFeaturesAll() {
@@ -111,23 +113,51 @@ export function initializeFeaturesAll() {
   fileInput.type = "file";
   fileInput.accept = "image/*";
   fileInput.hidden = true;
-  bgButton.addEventListener("click", () => fileInput.click());
+  let suppressClick = false;
+  bgButton.addEventListener("click", () => {
+    // 長押しで消した直後のクリックでファイル選択を開かない
+    if (suppressClick) { suppressClick = false; return; }
+    fileInput.click();
+  });
   fileInput.addEventListener("change", () => {
     const file = fileInput.files?.[0];
+    fileInput.value = "";
     if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024) {
+      setBgLabel("画像を選んでね");
+      setTimeout(() => setBgLabel("背景"), 2000);
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      setBgLabel("読めませんでした");
+      setTimeout(() => setBgLabel("背景"), 2000);
+    };
     reader.onload = () => {
       // 大きすぎる画像は縮小して保存
       const img = new Image();
+      img.onerror = reader.onerror;
       img.onload = () => {
+        if (!img.naturalWidth || !img.naturalHeight) {
+          reader.onerror();
+          return;
+        }
         const scale = Math.min(1, 900 / img.naturalWidth);
         const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.naturalWidth * scale);
-        canvas.height = Math.round(img.naturalHeight * scale);
-        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) { reader.onerror(); return; }
+        context.drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
         applyBackground(dataUrl);
-        try { localStorage.setItem(BG_KEY, dataUrl); } catch {}
+        try {
+          localStorage.setItem(BG_KEY, dataUrl);
+        } catch {
+          // 保存できなかったら次回は戻ることを伝える
+          setBgLabel("保存容量不足");
+          setTimeout(() => setBgLabel("背景"), 2400);
+        }
       };
       img.src = reader.result;
     };
@@ -137,6 +167,7 @@ export function initializeFeaturesAll() {
   let pressTimer = 0;
   bgButton.addEventListener("pointerdown", () => {
     pressTimer = setTimeout(() => {
+      suppressClick = true;
       applyBackground(null);
       try { localStorage.removeItem(BG_KEY); } catch {}
       setBgLabel("消しました");
@@ -145,6 +176,7 @@ export function initializeFeaturesAll() {
   });
   bgButton.addEventListener("pointerup", () => clearTimeout(pressTimer));
   bgButton.addEventListener("pointerleave", () => clearTimeout(pressTimer));
+  bgButton.addEventListener("pointercancel", () => clearTimeout(pressTimer));
 
   if (gameMenu) {
     gameMenu.appendChild(bgButton);
