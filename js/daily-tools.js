@@ -43,7 +43,16 @@ export function initDailyTools() {
   function loadJSON(key, fallback) {
     try {
       const value = localStorage.getItem(key);
-      return value ? JSON.parse(value) : fallback;
+      const parsed = value ? JSON.parse(value) : fallback;
+      // 保存データの形が崩れていても画面を止めない
+      if (Array.isArray(fallback)) {
+        return Array.isArray(parsed)
+          ? parsed.filter(item => item && typeof item === "object")
+          : fallback;
+      }
+      return parsed && typeof parsed === "object"
+        ? { ...fallback, ...parsed }
+        : fallback;
     } catch {
       return fallback;
     }
@@ -52,6 +61,7 @@ export function initDailyTools() {
   function saveJSON(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
+      window.dispatchEvent(new Event("inochi-data-change"));
       return true;
     } catch (error) {
       console.error(error);
@@ -98,7 +108,12 @@ export function initDailyTools() {
   }
 
   updateClock();
-  setInterval(updateClock, 1000);
+  setInterval(() => {
+    // 閉じている・見えていない間は時計を更新しない
+    if (!document.hidden && overlay.classList.contains("open")) {
+      updateClock();
+    }
+  }, 1000);
 
   // アラーム
   $("alarmTime").value = alarm.time;
@@ -156,7 +171,7 @@ export function initDailyTools() {
         oscillator.stop(context.currentTime + delay + 0.3);
       });
 
-      setTimeout(() => context.close(), 1500);
+      setTimeout(() => context.close().catch(() => {}), 1500);
     } catch (error) {
       console.warn("アラーム音を再生できません:", error);
     }
@@ -186,9 +201,11 @@ export function initDailyTools() {
 
       if ("Notification" in window &&
           Notification.permission === "granted") {
-        new Notification("イノチチャット", {
-          body: "設定したアラームの時刻です。"
-        });
+        try {
+          new Notification("イノチチャット", {
+            body: "設定したアラームの時刻です。"
+          });
+        } catch { /* 通知が出せなくても音と表示は出す */ }
       }
     }
   }
@@ -494,7 +511,7 @@ export function initDailyTools() {
 
     const dayEvents = events
       .filter(event => event.date === selectedDate)
-      .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+      .sort((a, b) => String(a.time || "").localeCompare(String(b.time || "")));
 
     $("selectedDateLabel").textContent =
       `${selectedDate} の予定`;
@@ -541,7 +558,9 @@ export function initDailyTools() {
       remove.textContent = "削除";
       remove.addEventListener("click", () => {
         events = events.filter(item => item.id !== event.id);
-        saveJSON("inochi_events", events);
+        if (!saveJSON("inochi_events", events)) {
+          showStatus("eventStatus", "削除を保存できませんでした。");
+        }
         renderCalendar();
       });
 
@@ -563,6 +582,13 @@ export function initDailyTools() {
 
     if (!title || !date) {
       showStatus("eventStatus", "予定名と日付を入力してください。");
+      return;
+    }
+
+    if (editId && !events.some(item => item.id === editId)) {
+      showStatus("eventStatus",
+        "編集中の予定が見つかりませんでした。");
+      $("eventEditId").value = "";
       return;
     }
 
