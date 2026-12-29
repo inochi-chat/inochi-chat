@@ -120,6 +120,14 @@ export const DEFAULT_NAMES = {
 
 const LEGACY_PROMPT_KEY = "inochiSystemPrompt";
 
+// localStorage が使えない環境でも起動を止めない
+function storageGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* 続行 */ }
+}
+
 function normalizeCharacter(character) {
   return character === "maru" ? "maru" : "es";
 }
@@ -127,36 +135,36 @@ function normalizeCharacter(character) {
 export function getCurrentCharacter() {
   const fromUrl =
     new URLSearchParams(location.search).get("char");
-  const saved = localStorage.getItem("inochiCharacter");
+  const saved = storageGet("inochiCharacter");
   return normalizeCharacter(fromUrl || saved || "es");
 }
 
 export function getCharacterName(character) {
   const key = normalizeCharacter(character);
-  return localStorage.getItem(`inochiCharacterName_${key}`)
+  return storageGet(`inochiCharacterName_${key}`)
     || DEFAULT_NAMES[key];
 }
 
 export function saveCharacterName(character, name) {
   const key = normalizeCharacter(character);
   const value = (name || "").trim() || DEFAULT_NAMES[key];
-  localStorage.setItem(`inochiCharacterName_${key}`, value);
+  storageSet(`inochiCharacterName_${key}`, value);
   return value;
 }
 
 export function getSystemPrompt(character) {
   const key = normalizeCharacter(character);
-  return localStorage.getItem(`inochiSystemPrompt_${key}`)
+  return storageGet(`inochiSystemPrompt_${key}`)
     // エスは今までの保存先も引き継ぐ
     || (key === "es"
-      ? localStorage.getItem(LEGACY_PROMPT_KEY)
+      ? storageGet(LEGACY_PROMPT_KEY)
       : null)
     || DEFAULT_PROMPTS[key];
 }
 
 export function saveSystemPrompt(prompt, character) {
   const key = normalizeCharacter(character);
-  localStorage.setItem(`inochiSystemPrompt_${key}`, prompt);
+  storageSet(`inochiSystemPrompt_${key}`, prompt);
 }
 
 export function getDefaultPrompt(character) {
@@ -166,8 +174,10 @@ export function getDefaultPrompt(character) {
 // プロンプト内の「名前は○○」を変更後の名前に置き換える
 export function applyCharacterName(prompt, character) {
   const name = getCharacterName(character);
-  if (/名前は.+/.test(prompt)) {
-    return prompt.replace(/名前は.+/, `名前は${name}`);
+  const text = String(prompt ?? "");
+  if (/名前は.+/.test(text)) {
+    // 名前に $& 等が入っても置換パターンとして扱わない
+    return text.replace(/名前は.+/, () => `名前は${name}`);
   }
-  return `名前は${name}\n${prompt}`;
+  return `名前は${name}\n${text}`;
 }
