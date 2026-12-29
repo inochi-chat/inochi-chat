@@ -9,14 +9,23 @@ function getDateText(offset = 0) {
 
 function read(key) {
   try {
-    return JSON.parse(localStorage.getItem(key)) || [];
+    const parsed = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(parsed)
+      ? parsed.filter(item => item && typeof item === "object")
+      : [];
   } catch {
     return [];
   }
 }
 
 function write(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    throw new Error(
+      "保存容量がいっぱいで登録できませんでした。" +
+      "不要なデータを整理してね。");
+  }
   window.dispatchEvent(new Event("inochi-data-change"));
 }
 
@@ -31,8 +40,15 @@ function extractDate(text) {
 
   const match = text.match(/(\d{1,2})月(\d{1,2})日/);
   if (match) {
+    const month = Number(match[1]);
+    const day = Number(match[2]);
     const year = new Date().getFullYear();
-    return `${year}-${String(Number(match[1])).padStart(2, "0")}-${String(Number(match[2])).padStart(2, "0")}`;
+    // 13月40日のような存在しない日付は受け付けない
+    const check = new Date(year, month - 1, day);
+    if (check.getMonth() !== month - 1 || check.getDate() !== day) {
+      return null;
+    }
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   }
 
   return null;
@@ -41,8 +57,11 @@ function extractDate(text) {
 function extractTime(text) {
   const match = text.match(/(\d{1,2})時(?:(\d{1,2})分)?/);
   if (!match) return "";
+  const hour = Number(match[1]);
+  const minute = Number(match[2] || 0);
+  if (hour > 23 || minute > 59) return "";
 
-  return `${String(Number(match[1])).padStart(2, "0")}:${String(Number(match[2] || 0)).padStart(2, "0")}`;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
 function cleanTitle(text) {
@@ -56,14 +75,14 @@ function cleanTitle(text) {
 }
 
 export function handleLocalCommand(text) {
-  const message = text.trim();
+  const message = String(text ?? "").trim();
 
   // 予定の確認
   if (/予定.*(教えて|確認|見せて|ある)|スケジュール.*(教えて|確認)/.test(message)) {
     const date = extractDate(message) || getDateText(0);
     const events = read("inochi_events")
       .filter(item => item.date === date)
-      .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+      .sort((a, b) => String(a.time || "").localeCompare(String(b.time || "")));
 
     if (!events.length) {
       return `${date} の予定はありません。`;
