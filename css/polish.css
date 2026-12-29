@@ -1,5 +1,5 @@
 /* =========================
-   小さな見た目修正（?v=2600）
+   小さな見た目修正（?v=2900）
    game-ui.css の後に読み込む上乗せだけ。
    枠やカードは足さない（枠なし浮遊テキストのまま）。
 ========================= */
@@ -50,4 +50,74 @@ body.game-ui .home-info-item {
 }
 body.game-ui .home-open-button {
   background: rgba(255, 255, 255, .82);
+}
+
+/* ---- アプリ内ダイアログ（?v=2900） ---- */
+.inochi-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 6, 28, .55);
+  backdrop-filter: blur(4px);
+}
+.inochi-dialog {
+  width: min(100%, 360px);
+  box-sizing: border-box;
+  padding: 20px 18px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 150, 220, .45);
+  background: rgba(24, 18, 58, .97);
+  color: #fff;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .45);
+}
+.inochi-dialog-message {
+  margin: 0 0 16px;
+  white-space: pre-line;
+  line-height: 1.6;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.inochi-dialog-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.inochi-dialog-button {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(160, 170, 255, .5);
+  background: rgba(50, 42, 105, .9);
+  color: #fff;
+  font-size: 14px;
+}
+.inochi-dialog-button.primary {
+  border-color: rgba(255, 140, 215, .8);
+  background: linear-gradient(135deg, #ff7fd4, #9a7bff);
+  font-weight: 700;
+}
+
+/* キーボード操作でも今どこにいるか分かるように */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #ff8cde;
+  outline-offset: 2px;
+}
+
+/* 動きを減らす設定では常時アニメーションを止める */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
