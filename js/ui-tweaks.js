@@ -15,18 +15,34 @@ export function initUiTweaks() {
 
     const applyCollapsed = collapsed => {
       dashboard.classList.toggle("collapsed", collapsed);
-      localStorage.setItem(
-        "inochiDashboardCollapsed",
-        String(collapsed)
-      );
+      dashboardHeader.setAttribute(
+        "aria-expanded", String(!collapsed));
+      try {
+        localStorage.setItem(
+          "inochiDashboardCollapsed",
+          String(collapsed)
+        );
+      } catch { /* 保存できなくても表示は続ける */ }
     };
 
-    applyCollapsed(
-      localStorage.getItem("inochiDashboardCollapsed") === "true"
-    );
+    let savedCollapsed = false;
+    try {
+      savedCollapsed =
+        localStorage.getItem("inochiDashboardCollapsed") === "true";
+    } catch { /* 読めなければ開いた状態 */ }
+    applyCollapsed(savedCollapsed);
 
-    dashboardHeader.addEventListener("click", () => {
+    const toggle = () =>
       applyCollapsed(!dashboard.classList.contains("collapsed"));
+    dashboardHeader.setAttribute("role", "button");
+    dashboardHeader.setAttribute("tabindex", "0");
+    dashboardHeader.setAttribute("aria-label", "予定カードの開閉");
+    dashboardHeader.addEventListener("click", toggle);
+    dashboardHeader.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        toggle();
+      }
     });
   }
 }
