@@ -22,6 +22,8 @@ export async function startEsLoginGreeting({
   } catch (error) {
     console.error("ログイン挨拶エラー:", error);
 
-    thinking.style.display = "none";
+    if (thinking) {
+      thinking.style.display = "none";
+    }
   }
 }
