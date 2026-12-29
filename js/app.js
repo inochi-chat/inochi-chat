@@ -8,11 +8,14 @@ export function initApp() {
     return;
   }
 
+  historyOpen.setAttribute("aria-expanded", "false");
   historyOpen.addEventListener("click", () => {
     historyPanel.classList.add("open");
+    historyOpen.setAttribute("aria-expanded", "true");
   });
 
   historyClose.addEventListener("click", () => {
     historyPanel.classList.remove("open");
+    historyOpen.setAttribute("aria-expanded", "false");
   });
 }
