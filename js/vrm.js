@@ -1,9 +1,7 @@
 
+// THREE一式はVRMを使うときだけ読み込む。
+// CDNに届かなくてもチャット自体は止まらないようにするため。
 export function initVRM({
-  THREE,
-  GLTFLoader,
-  VRMLoaderPlugin,
-  VRMUtils,
   characterArea,
   vrmCanvas,
   vrmLoadButton,
@@ -17,6 +15,30 @@ export function initVRM({
   poseStatus,
   closeSettings
 }) {
+  let THREE = null;
+  let GLTFLoader = null;
+  let VRMLoaderPlugin = null;
+  let VRMUtils = null;
+  let threePromise = null;
+  let loadToken = 0;
+
+  function ensureThree() {
+    threePromise ??= Promise.all([
+      import("three"),
+      import("three/addons/loaders/GLTFLoader.js"),
+      import("@pixiv/three-vrm")
+    ]).then(([three, gltf, vrmModule]) => {
+      THREE = three;
+      GLTFLoader = gltf.GLTFLoader;
+      VRMLoaderPlugin = vrmModule.VRMLoaderPlugin;
+      VRMUtils = vrmModule.VRMUtils;
+    }).catch(error => {
+      threePromise = null; // 次回また試せるように
+      throw error;
+    });
+    return threePromise;
+  }
+
   let renderer = null;
   let scene = null;
   let camera = null;
@@ -79,6 +101,7 @@ export function initVRM({
   function resizeVRM() {
     if (!renderer || !camera) return;
 
+    if (!vrmCanvas) return;
     const width = vrmCanvas.clientWidth;
     const height = vrmCanvas.clientHeight;
 
@@ -93,7 +116,10 @@ export function initVRM({
   function animateVRM() {
     requestAnimationFrame(animateVRM);
 
-    if (!renderer || !scene || !camera) return;
+    // VRMを表示していない間は描画しない（電池・発熱対策）
+    if (!renderer || !scene || !camera || !vrm) return;
+    if (document.hidden
+        || !characterArea?.classList.contains("vrm-mode")) return;
 
     const deltaTime = clock ? clock.getDelta() : 0;
 
@@ -129,6 +155,10 @@ export function initVRM({
     box.getSize(size);
     box.getCenter(center);
 
+    if (![size.x, size.y, size.z, center.x, box.min.y]
+        .every(Number.isFinite)) {
+      throw new Error("VRMモデルの大きさを取得できませんでした。");
+    }
     const height = Math.max(size.y, 0.1);
 
     vrmInstance.scene.position.x = -center.x;
@@ -182,17 +212,25 @@ export function initVRM({
 
   async function loadVRMFile(file) {
     if (!file) return;
+    const myToken = ++loadToken;
 
     if (!file.name.toLowerCase().endsWith(".vrm")) {
-      vrmStatus.textContent =
+      if (vrmStatus) vrmStatus.textContent =
         "VRMファイルを選択してください。";
       return;
     }
+    if (file.size > 200 * 1024 * 1024) {
+      if (vrmStatus) vrmStatus.textContent =
+        "ファイルが大きすぎます（200MBまで）。";
+      return;
+    }
 
-    vrmStatus.textContent =
+    if (vrmStatus) vrmStatus.textContent =
       "VRMを読み込んでいます…";
 
     try {
+      await ensureThree();
+      if (myToken !== loadToken) return;
       initVRMScene();
 
       const arrayBuffer = await file.arrayBuffer();
@@ -235,48 +273,50 @@ export function initVRM({
 
       setupBreathing(vrm);
 
-      characterArea.classList.add("vrm-mode");
+      characterArea?.classList.add("vrm-mode");
       resizeVRM();
 
-      vrmStatus.textContent =
+      if (vrmStatus) vrmStatus.textContent =
         "VRMを読み込みました。";
 
-      closeSettings();
+      closeSettings?.();
 
       console.log("VRM: LOADED");
 
     } catch (error) {
       console.error("VRM読み込みエラー:", error);
 
-      vrmStatus.textContent =
-        "VRMの読み込みに失敗しました。";
+      if (vrmStatus) vrmStatus.textContent =
+        "VRMの読み込みに失敗しました。" +
+        "通信状態とファイルを確認してね。";
 
-      characterArea.classList.remove("vrm-mode");
+      // 前のモデルが残っているなら表示はそのままにする
+      if (!vrm) characterArea?.classList.remove("vrm-mode");
     }
   }
 
     // ポーズ編集画面を開く
-  poseEditButton.addEventListener("click", () => {
-    poseEditor.classList.add("open");
+  poseEditButton?.addEventListener("click", () => {
+    poseEditor?.classList.add("open");
 
-    poseStatus.textContent = vrm
+    if (poseStatus) poseStatus.textContent = vrm
       ? "ポーズ編集の準備ができました。"
       : "先にVRMを読み込んでください。";
   });
 
   // ポーズ編集画面を閉じる
-  poseCloseButton.addEventListener("click", () => {
-    poseEditor.classList.remove("open");
+  poseCloseButton?.addEventListener("click", () => {
+    poseEditor?.classList.remove("open");
   });
   
   window.addEventListener("resize", resizeVRM);
 
-  vrmLoadButton.addEventListener("click", () => {
+  vrmLoadButton?.addEventListener("click", () => {
     vrmFileInput.value = "";
     vrmFileInput.click();
   });
 
-  vrmFileInput.addEventListener("change", event => {
+  vrmFileInput?.addEventListener("change", event => {
     const file = event.target.files?.[0];
 
     if (file) {
@@ -284,16 +324,16 @@ export function initVRM({
     }
   });
 
-  pngButton.addEventListener("click", () => {
-    characterArea.classList.remove("vrm-mode");
+  pngButton?.addEventListener("click", () => {
+    characterArea?.classList.remove("vrm-mode");
 
-    vrmStatus.textContent =
+    if (vrmStatus) vrmStatus.textContent =
       "PNG表示に戻しました。";
   });
 
-  vrmDeleteButton.addEventListener("click", () => {
+  vrmDeleteButton?.addEventListener("click", () => {
     if (!vrm) {
-      vrmStatus.textContent =
+      if (vrmStatus) vrmStatus.textContent =
         "読み込まれているモデルはありません。";
       return;
     }
@@ -309,9 +349,9 @@ export function initVRM({
     vrm = null;
     breathBone = null;
 
-    characterArea.classList.remove("vrm-mode");
+    characterArea?.classList.remove("vrm-mode");
 
-    vrmStatus.textContent =
+    if (vrmStatus) vrmStatus.textContent =
       "モデルを消しました。";
 
     console.log("VRM: MODEL DELETED");
