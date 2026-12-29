@@ -29,7 +29,9 @@ export function initCyberDashboard() {
   function readData(key) {
     try {
       const value = JSON.parse(localStorage.getItem(key) || "[]");
-      return Array.isArray(value) ? value : [];
+      return Array.isArray(value)
+        ? value.filter(item => item && typeof item === "object")
+        : [];
     } catch {
       return [];
     }
@@ -59,7 +61,10 @@ export function initCyberDashboard() {
 
   // 同じ画面内での追加・削除も反映
   updateSummary();
-  setInterval(updateSummary, 1500);
+  // 変更通知で即時更新されるので、定期確認は保険としてゆっくりに
+  setInterval(() => {
+    if (!document.hidden) updateSummary();
+  }, 10000);
 
   console.log("サイバーダッシュボード起動完了");
 }
