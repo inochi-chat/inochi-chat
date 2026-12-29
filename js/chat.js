@@ -1,6 +1,6 @@
 
-import { saveChatHistory } from "./history.js?v=2600";
-import { isInternalGreeting } from "./polish.js?v=2600";
+import { saveChatHistory } from "./history.js?v=2900";
+import { isInternalGreeting } from "./polish.js?v=2900";
 
 export function initChat({
   input,
@@ -15,6 +15,10 @@ export function initChat({
   character,
   characterName = "エス"
 }) {
+  if (!input || !send || !messages || !thinking) {
+    console.error("チャットの要素が見つかりません");
+    return;
+  }
   function addMessage(text, user) {
     const message = document.createElement("div");
     message.className = user ? "message user" : "message";
@@ -89,7 +93,9 @@ export function initChat({
       showEsReply(data.reply);
       addMessage(data.reply, false);
 
-      if (data.audio) playVoice(data.audio);
+      if (data.audio && typeof playVoice === "function") {
+        playVoice(data.audio);
+      }
 
     } catch (error) {
       console.error(error);
@@ -97,7 +103,7 @@ export function initChat({
       if (typeof window.setEsState === "function") {
         window.setEsState("idle");
       }
-      addMessage("接続エラー: " + error.message, false);
+      addMessage("接続エラー: " + (error?.message || error), false);
 
     } finally {
       thinking.style.display = "none";
