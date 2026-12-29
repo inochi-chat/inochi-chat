@@ -17,6 +17,12 @@ export function initBlink() {
     return;
   }
 
+  // 開いた目の画像でなければ瞬き対象ではない
+  // （存在しない画像を取りに行って404にしない）
+  if (!image.getAttribute("src")?.endsWith(OPEN_SRC)) {
+    return;
+  }
+
   // 瞬き画像を先に読み込んでおく（差し替え時のチラつき防止）
   const preload = new Image();
   preload.src = BLINK_SRC;
