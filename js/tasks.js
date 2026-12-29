@@ -4,7 +4,10 @@ export function initTasks() {
 
   const load = (key, fallback) => {
     try {
-      return JSON.parse(localStorage.getItem(key)) ?? fallback;
+      const parsed = JSON.parse(localStorage.getItem(key));
+      return Array.isArray(parsed)
+        ? parsed.filter(item => item && typeof item === "object")
+        : fallback;
     } catch {
       return fallback;
     }
@@ -13,6 +16,7 @@ export function initTasks() {
   const save = (key, value) => {
     try {
       localStorage.setItem(key, JSON.stringify(value));
+      window.dispatchEvent(new Event("inochi-data-change"));
       return true;
     } catch (error) {
       console.error(error);
@@ -80,7 +84,7 @@ export function initTasks() {
 
       checkbox.addEventListener("change", () => {
         todo.done = checkbox.checked;
-        save("inochi_todos", todos);
+        const saved = save("inochi_todos", todos);
         renderTodos();
       });
 
@@ -128,7 +132,8 @@ export function initTasks() {
     $("todoTitle").value = "";
     $("todoDue").value = "";
 
-    status("todoStatus", "ToDoを追加しました。");
+    status("todoStatus", saved ? "ToDoを追加しました。"
+      : "保存できませんでした。容量を確認してね。");
     renderTodos();
   });
 
@@ -163,7 +168,7 @@ export function initTasks() {
 
       checkbox.addEventListener("change", () => {
         item.done = checkbox.checked;
-        save("inochi_shopping", shopping);
+        const saved = save("inochi_shopping", shopping);
         renderShopping();
       });
 
@@ -200,7 +205,8 @@ export function initTasks() {
     save("inochi_shopping", shopping);
 
     $("shoppingName").value = "";
-    status("shoppingStatus", "買い物メモに追加しました。");
+    status("shoppingStatus", saved ? "買い物メモに追加しました。"
+      : "保存できませんでした。容量を確認してね。");
     renderShopping();
   });
 
@@ -240,10 +246,13 @@ export function initTasks() {
 
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
-      checkbox.checked = !!habit.records?.[date];
+      if (!habit.records || typeof habit.records !== "object"
+          || Array.isArray(habit.records)) {
+        habit.records = {};
+      }
+      checkbox.checked = !!habit.records[date];
 
       checkbox.addEventListener("change", () => {
-        habit.records ??= {};
 
         if (checkbox.checked) {
           habit.records[date] = true;
@@ -251,7 +260,7 @@ export function initTasks() {
           delete habit.records[date];
         }
 
-        save("inochi_habits", habits);
+        const saved = save("inochi_habits", habits);
         renderHabits();
       });
 
@@ -292,7 +301,8 @@ export function initTasks() {
     save("inochi_habits", habits);
 
     $("habitName").value = "";
-    status("habitStatus", "習慣を登録しました。");
+    status("habitStatus", saved ? "習慣を登録しました。"
+      : "保存できませんでした。容量を確認してね。");
     renderHabits();
   });
 
@@ -316,7 +326,7 @@ export function initTasks() {
 
     reminders
       .slice()
-      .sort((a, b) => a.at.localeCompare(b.at))
+      .sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")))
       .forEach(reminder => {
         const row = document.createElement("div");
         row.className = "task-item";
@@ -328,7 +338,7 @@ export function initTasks() {
         title.textContent = reminder.title;
 
         const time = document.createElement("small");
-        time.textContent = reminder.at.replace("T", " ");
+        time.textContent = String(reminder.at || "").replace("T", " ");
 
         const state = document.createElement("small");
         state.textContent = reminder.fired
@@ -339,7 +349,7 @@ export function initTasks() {
 
         const remove = makeButton("削除", "task-delete", () => {
           reminders = reminders.filter(x => x.id !== reminder.id);
-          save("inochi_reminders", reminders);
+          const saved = save("inochi_reminders", reminders);
           renderReminders();
         });
 
@@ -376,7 +386,8 @@ export function initTasks() {
     $("reminderTitle").value = "";
     $("reminderAt").value = "";
 
-    status("reminderStatus", "リマインダーを登録しました。");
+    status("reminderStatus", saved ? "リマインダーを登録しました。"
+      : "保存できませんでした。容量を確認してね。");
     renderReminders();
   });
 
@@ -401,7 +412,7 @@ export function initTasks() {
         oscillator.start();
         oscillator.stop(context.currentTime + 0.5);
 
-        setTimeout(() => context.close(), 800);
+        setTimeout(() => context.close().catch(() => {}), 800);
       }
     } catch (error) {
       console.warn("通知音を再生できません:", error);
@@ -409,9 +420,11 @@ export function initTasks() {
 
     if ("Notification" in window &&
         Notification.permission === "granted") {
-      new Notification("イノチチャットのリマインダー", {
-        body: reminder.title
-      });
+      try {
+        new Notification("イノチチャットのリマインダー", {
+          body: String(reminder.title || "")
+        });
+      } catch { /* 表示と音だけでも知らせる */ }
     }
 
     renderReminders();
