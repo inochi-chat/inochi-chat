@@ -65,6 +65,7 @@ export function initVoice(voiceToggle) {
   // 経由させると AudioContext が止まっている間は無音になるので、
   // 動いているときだけ配線し、駄目なら通常再生に任せる。
   async function startAnalyser(audio) {
+    if (analyserState?.audio === audio) return;
     const context = ensureAudioContext();
     if (!context) return;
     try {
@@ -143,7 +144,7 @@ export function initVoice(voiceToggle) {
   }
 
   function playVoice(base64Audio) {
-    if (!voiceToggle.checked) {
+    if (!voiceToggle?.checked) {
       return;
     }
 
