@@ -13,17 +13,27 @@ export function initBackground() {
     "pointer-events:none;z-index:0;";
   document.body.prepend(canvas);
 
+  canvas.setAttribute("aria-hidden", "true");
   const ctx = canvas.getContext("2d");
+  if (!ctx) return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let petals = [];
   let clouds = [];
   let sparkles = [];
 
+  let lastWidth = 0;
+  let lastHeight = 0;
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = innerWidth * dpr;
-    canvas.height = innerHeight * dpr;
+    const width = Math.round(innerWidth * dpr);
+    const height = Math.round(innerHeight * dpr);
+    // 同じ大きさのresize（キーボード開閉等）で作り直さない
+    if (width === lastWidth && height === lastHeight) return;
+    lastWidth = width;
+    lastHeight = height;
+    canvas.width = width;
+    canvas.height = height;
 
     petals = Array.from({ length: 26 }, () => ({
       x: Math.random() * canvas.width,
@@ -75,9 +85,15 @@ export function initBackground() {
     ctx.restore();
   }
 
+  let lastDrawAt = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
+    // カスタム背景で隠れている間は描かない
+    if (canvas.style.display === "none") return;
+    // 動きを減らす設定では静止画で十分（毎フレーム描き直さない）
+    if (reduced && now - lastDrawAt < 1000) return;
+    lastDrawAt = now;
     const t = now / 1000;
     const W = canvas.width, H = canvas.height;
     shift.x += (pointer.x - shift.x) * 0.03;
