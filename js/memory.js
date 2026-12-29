@@ -38,7 +38,7 @@ export function saveMemories(memories) {
 }
 
 export function addMemory(text) {
-  const value = text.trim();
+  const value = String(text ?? "").trim().slice(0, 1000);
 
   if (!value) return loadMemories();
 
@@ -77,7 +77,11 @@ export function deleteMemory(index) {
 }
 
 export function clearMemories() {
-  localStorage.removeItem(MEMORY_STORAGE_KEY);
+  try {
+    localStorage.removeItem(MEMORY_STORAGE_KEY);
+  } catch (error) {
+    console.error("記憶の削除エラー:", error);
+  }
 }
 
 
@@ -110,7 +114,10 @@ export function loadMemorySuggestions(character = "es") {
       }
     }
 
-    return saved ? JSON.parse(saved) : [];
+    const parsed = saved ? JSON.parse(saved) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter(item => typeof item === "string").slice(-20)
+      : [];
 
   } catch (error) {
     console.error("記憶候補の読み込みエラー:", error);
@@ -119,7 +126,7 @@ export function loadMemorySuggestions(character = "es") {
 }
 
 export function addMemorySuggestion(text, character = "es") {
-  const value = text.trim();
+  const value = String(text ?? "").trim().slice(0, 300);
 
   if (!value) return loadMemorySuggestions(character);
 
@@ -129,23 +136,34 @@ export function addMemorySuggestion(text, character = "es") {
     suggestions.push(value);
   }
 
-  localStorage.setItem(
-    memorySuggestionKey(character),
-    JSON.stringify(suggestions.slice(-20))
-  );
+  try {
+    localStorage.setItem(
+      memorySuggestionKey(character),
+      JSON.stringify(suggestions.slice(-20))
+    );
+  } catch (error) {
+    console.error("記憶候補の保存エラー:", error);
+  }
 
-  return suggestions;
+  return suggestions.slice(-20);
 }
 
 export function removeMemorySuggestion(index, character = "es") {
   const suggestions = loadMemorySuggestions(character);
 
+  if (index < 0 || index >= suggestions.length) {
+    return suggestions;
+  }
   suggestions.splice(index, 1);
 
-  localStorage.setItem(
-    memorySuggestionKey(character),
-    JSON.stringify(suggestions)
-  );
+  try {
+    localStorage.setItem(
+      memorySuggestionKey(character),
+      JSON.stringify(suggestions)
+    );
+  } catch (error) {
+    console.error("記憶候補の保存エラー:", error);
+  }
 
   return suggestions;
 }
